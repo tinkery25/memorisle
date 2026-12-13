@@ -1,0 +1,225 @@
+# Memorisle — Technical Notes
+
+This document describes how the code in this folder actually works. It replaces the original Replit-workspace notes; paths and commands below match the flattened single-app layout.
+
+## 1. Architecture
+
+```text
+Browser (React 19 + Vite + React Router + TanStack Query)
+  │  Supabase Auth session
+  │  direct private Storage upload
+  │  typed supabase.functions.invoke() wrappers
+  ▼  bearer token
+Supabase Edge Functions (Deno)
+  │  authenticated product reads/writes
+  │  OCR, PDF extraction, zone generation, quiz generation
+  │  gamification, streaks, energy, spaced repetition
+  ▼
+Supabase Postgres + RLS / private Storage
+  │
+  └─ Gemini (server-side only)
+```
+
+There is deliberately no Express API, local PostgreSQL path, Drizzle ORM, OpenAPI contract, or deterministic demo user. If Supabase is not configured, the browser shows the setup/auth path instead of silently using fake data.
+
+The client also ships a PWA manifest and a Workbox service worker (`vite-plugin-pwa`). Only static assets and web fonts are precached; Supabase and Gemini traffic is always live.
+
+## 2. Source map
+
+- `src/lib/supabase.ts` — browser client built from the two `VITE_*` values; `null` when unconfigured.
+- `src/lib/auth.tsx` — auth session, email/password sign-in and sign-up, 6-digit email-code login (`signInWithOtp` + `verifyOtp({ type: 'email' })`), logout, query reset.
+- `src/lib/api.ts` — typed Edge Function wrappers.
+- `src/hooks/use-memorisle.ts` — TanStack Query queries/mutations and cache invalidation.
+- `src/pages/` - login, dashboard, upload, review, reviews list, island detail, quiz, profile, 404.
+- `src/components/memorisle-shell.tsx` — navigation shell, progress bar, stat chips. Mobile bar uses text tabs (Today / New / You) with stable `link-mobile-*` test ids and full names for assistive tech.
+- `src/index.css` — Field Atlas design tokens (warm paper, ink, deep green, rust), serif/mono/sans stack, hairline utilities (`.field-label`, `.paper-slip`), the secondary button press/sweep feedback (`.btn-forge`), the entry sequence keyframes (`forge-pencil`, `forge-lock`, `forge-stamp`, `forge-check`, `forge-rays`), and the panda walk/dance keyframes (`panda-walk-bob`, `panda-step`, `panda-dance`, `panda-arm-*`, `panda-tail-wag`).
+- `src/components/forge-action-button.tsx` — the shared processing button. Idle is the normal pill; while a request runs it becomes an ink track with a pencil drawing the route toward a marker; the check then stamps the page with a short ray burst. Sign-in and code entry use the `entry` marker (`idle → working → unlocking → done`, padlock opening); upload, review, onboarding, profile save, freeze purchase, account deletion and quiz submission use the `route` marker. `useForgePhase()` holds the stamp briefly for mutation-driven buttons; `prefers-reduced-motion` keeps the phase copy but drops the animation.
+- `src/lib/island-theme.ts` — island palettes, deterministic theme assignment, star maths.
+- `src/components/island-art.tsx` — inline SVG islands (7 themes), rope bridge, star row.
+- `src/components/island-archipelago.tsx` — dashboard archipelago; islands alternate sides and connect with rope bridges. Themes pass via `?theme=` and are cached per island in `sessionStorage` so the detail page matches the card.
+- `src/components/zone-trail.tsx` - zone path. Desktop uses an absolutely positioned trail measured with `ResizeObserver`; below `lg` it renders a vertical stack. Only one variant is mounted, so quiz links are not duplicated in the DOM. The active stop carries the red panda and a "You are here" marker.
+- `src/components/red-panda.tsx` + `src/components/zone-crossing.tsx` + `src/components/zone-walker.tsx` - the trail companion: an inline SVG red panda with walk, cheer and dance poses, the result-screen crossing card, and the island walker that follows the drawn trail, hops onto the next stop, and hands off to the resting marker.
+- `src/components/review-list.tsx` - due reviews grouped by island. The dashboard renders a four-item preview and links to the full `/reviews` page; there is no queue cap.
+- `src/components/session-welcome.tsx` - once-per-session primer shown after login: a drawn route, the day's reviews/quests/streak, and one action. It stays until the learner presses **Open my map** (no auto-dismiss), so the intro cannot flash past unread. When reviews are waiting it also offers **Clear N reviews**.
+- `src/hooks/use-pinned-bottom-bar.ts` — re-anchors the mobile tab bar to the visual viewport only when pinch-zoomed; at normal zoom it leaves native `position: fixed` alone so the Android address-bar animation cannot drag the bar.
+- `src/components/daily-goal-onboarding.tsx` — first-run name, daily minute goal and reminder sheet.
+- `src/preview.tsx` + `preview.html` — dev-only design lab at `/preview.html` with sample data; not part of the production build.
+- `vite.config.ts` — React, Tailwind 4, PWA/Workbox, chunk splitting.
+- `supabase/migrations/001_initial_schema.sql` — schema, auth trigger, RLS, Storage bucket, Storage policies.
+- `supabase/migrations/002_atomic_quiz_attempts.sql` — `submit_quiz_attempt` RPC.
+- `supabase/functions/_shared/` — CORS, Gemini, auth, row mappers, quiz validation.
+
+## 3. Data model
+
+| Table | Purpose |
+| --- | --- |
+| `users` | Application identity mirrored from `auth.users` |
+| `user_profiles` | XP, level, streak, energy, gems, freezes, daily goal, daily study seconds, timezone, reminder time, onboarding flag, display name |
+| `islands` | Uploaded source metadata, extracted text, confidence, OCR words, progress |
+| `zones` | Ordered chunks with `locked`, `available`, `in_progress`, `mastered`, `review_due` |
+| `quizzes` | Validated ten-question objects stored per user and zone |
+| `quiz_attempts` | Server-scored attempts and reward ledger values |
+| `review_schedule` | Next review date and repetition metadata |
+| `study_days` | One row per local calendar day the learner studied or froze (drives the streak strip) |
+| `daily_quests` | Three per-day objectives and their claim state |
+| `gem_transactions` | Append-only reward/spend audit rows |
+
+Every user-owned table has RLS enabled. Functions use a user-scoped Supabase client created from the request bearer token, so `auth.uid()` remains the ownership boundary. The private `documents` bucket only permits authenticated owners to read, upload, or delete objects under `<auth.uid()>/...`.
+
+`submit_quiz_attempt` is a `SECURITY DEFINER` function. It re-reads the stored quiz, scores the submitted options, and commits the attempt plus every gamification side effect in one transaction.
+
+Dates are **local to the learner**, not UTC. Each profile stores an IANA `timezone` chosen during onboarding. `memorisle_local_date(tz)` returns the calendar date in that zone, and both `submit_quiz_attempt` and the `dashboard` / `reviews-due` functions use it, so a 11 pm session in Lagos still counts for that day instead of rolling over at UTC midnight.
+
+## 4. Edge Function contracts
+
+All product functions require `Authorization: Bearer <Supabase access token>` and support `OPTIONS`.
+
+| Function | Method | Body | Purpose |
+| --- | --- | --- | --- |
+| `dashboard` | GET | — | Profile, daily quests, seven-day streak strip, islands, due reviews, recent activity, daily progress |
+| `islands` | GET/POST | island metadata on POST | List or create an island |
+| `island-detail` | POST/PATCH | `{ islandId, ...updates }` | Read or update an island and its zones |
+| `island-generate-zones` | POST | `{ islandId }` | Generate, validate, and store the ordered map |
+| `zone-detail` | POST | `{ zoneId }` | Read one user-owned zone |
+| `zone-quiz` | POST | `{ zoneId }` | Return a valid stored quiz or regenerate one |
+| `quiz-attempts` | POST | `{ quizId, zoneId, answers, timeSpentSeconds }` | Validate the request boundary, then call the atomic RPC |
+| `profile` | GET/PATCH | `{ dailyGoalMinutes, timezone, reminderTime, notificationsEnabled, onboarded }` on PATCH | Read/update profile and 365-day heatmap |
+| `reviews-due` | GET | — | Spaced-repetition queue, due on or before the learner's local date |
+| `energy-refill` | POST | `{ method: "natural" \| "gems" }` | Apply time-based refill, or spend 40 gems for a full bar once per local day, and return countdown state |
+| `streak-freeze` | POST | `{ action: "buy" }` | Buy a streak freeze for gems (freezes are applied automatically when a day is missed) |
+| `claim-daily-quest` | POST | `{ questId }` | Pay a completed quest's gem reward once |
+
+AI functions:
+
+- `extract-pdf-text` - fallback for scanned PDFs: accepts a private `filePath`, downloads the PDF server-side, asks Gemini for clean study text and confidence. Digital PDFs are read in the browser with `pdfjs-dist` and never reach this function.
+- `ocr-handwritten` - accepts a private `filePath`, downloads the image, returns text plus per-word confidence.
+- `generate-zones` - generic AI helper; the product path is `island-generate-zones`.
+- `generate-quiz` - accepts `{ subject, zone_title, zone_content, mastery_level }` and returns exactly ten validated questions without the answer key. The app uses `zone-quiz`; this preview helper is still metered.
+
+Gemini model defaults live in `supabase/functions/_shared/gemini.ts` and can be overridden with `GEMINI_MODEL` / `GEMINI_VISION_MODEL`. Defaults are `gemini-3.5-flash-lite` for text and `gemini-3.5-flash` for PDF/image input. `callGemini` joins every returned part: Gemini 3 splits long answers across several parts, and reading only the first part truncates JSON. It retries `429` and `503` once with backoff, so a transient rate limit does not lose the learner's upload.
+
+Structured output keeps the JSON reliable: zone maps use `responseSchema` (5-15 zones, `title` + `chunkText`) and quizzes use `QUIZ_RESPONSE_SCHEMA` (exactly 10 questions with 4 options, `correct_answer`, `explanation`, `difficulty`). `generateQuizQuestions` retries once if the model returns a structurally valid but unusable quiz, for example a `correct_answer` that does not match any option.
+
+The quiz prompt reuses questions that already exist in the source. Past papers and question banks keep their wording, options and marked answer; the model only writes the explanation when the source does not provide one. Option text is requested without letter prefixes because the UI adds its own A-D labels.
+
+## 5. Quiz validation
+
+`supabase/functions/_shared/quizValidation.ts` is the source of truth for Gemini output:
+
+- exactly ten questions;
+- exactly four string options per question;
+- `correct_answer` must exactly match one option;
+- valid Bloom difficulty metadata;
+- normalized `correctOption` indexes;
+- JSON or fenced-JSON responses only.
+
+`zone-quiz` validates stored JSON before returning it. A malformed stored quiz is deleted and regenerated; it is never sent to a learner. The response carries only `id`, `prompt`, and `options`; both `correctOption` and `explanation` stay server-side because an explanation usually names the right answer. `quiz-attempts` validates the stored question shape again and computes correctness from stored options, ignoring any client-provided score or `isCorrect` value.
+
+`quiz-attempts` passes only ordered question indexes and selected option text to `submit_quiz_attempt`. The RPC reads the stored options and correct indexes again, so direct client calls cannot choose their own score.
+
+## 6. Option shuffling
+
+`src/lib/shuffle.ts` builds the version of a quiz a learner sees. The server's stored quiz is never mutated; `presentQuiz` maps each question through `shuffleQuestionOptions` and reorders its options. The answer key is not in the browser payload, so a shuffle cannot reveal or preserve a correct letter. A one-option question is left untouched.
+
+Scoring is unaffected: `src/pages/quiz.tsx` submits the selected option's text, and `submit_quiz_attempt` compares that text with the stored correct option text. Letter positions only exist in the browser, and correctness is revealed per question only in the post-submission `review` payload. `npm run test:unit` covers option completeness and the absence of any key on the presented question.
+
+Run the pure validation suite with Node:
+
+```powershell
+npm run test:functions
+```
+
+## 6. Gamification rules
+
+- Energy caps at 5 and refills one point every six hours. The profile and dashboard reads heal the stored value before responding, and an open tab watches its countdown and calls `energy-refill` when it reaches zero, so the number cannot sit at 0 with a finished timer.
+- A first attempt on a zone costs 1 energy. **Reviews and repeat practice cost 0 energy**, because the schedule is trying to build the habit of returning.
+- A perfect first attempt refunds its energy point, so a clean new zone is net-free.
+- **Gem refill:** while below 5 energy, the profile page and sidebar offer **Refill to full** for 40 gems. `refill_energy_with_gems()` locks the profile row, refuses when already full, when the learner has fewer than 40 gems, or when the same local day already has an `energy_refill` ledger row, then writes the energy and the negative gem transaction together. The price and the daily cap live on the server; the browser only asks.
+- Every correct answer earns 10 XP; a perfect ten-question quiz earns an additional 25 XP.
+- A normal completed quiz earns 1 gem; a perfect quiz earns 5 gems.
+- `level = floor(xp / 100) + 1`.
+- Streak days use the profile's IANA timezone. A quiz on the same local day preserves the streak; the next local calendar day increments it; a longer gap resets to 1.
+- A single missed day is covered automatically by one streak freeze, if the learner holds one. Freezes cost 50 gems and a learner can hold two. A larger gap is a real break and is never papered over.
+- Three daily quests are created per local day: finish one quiz (5 gems), score 80% or higher (5 gems), and clear a review (5 gems). Rewards are claimed with `claim_daily_quest`, which pays once.
+- `study_days` records each studied or frozen day, and the dashboard turns the last seven into the streak strip.
+- A score of at least 80% marks the zone mastered. A score at or above the zone's `unlock_threshold` (70% by default) opens the next zone, so 70-79% crosses over without the mastered stamp.
+- New review schedules are due in one, three, or seven days based on quiz performance. The island detail joins `review_schedule` to mark zones whose review is due, and the trail turns that into a badge without changing the authoritative zone status.
+- Profile heatmap values aggregate completed quiz minutes over the previous 365 days.
+- Quiz scoring, energy consumption, profile rewards, attempt history, gem transactions, study days, quest progress, zone progression, island totals, and review scheduling are committed atomically by `submit_quiz_attempt`.
+- The result payload carries `leveledUp`, `streakExtended`, `freezeUsed`, and `isReview`, so the end-of-session celebration can be driven by server facts instead of a second profile query.
+- When an attempt opens the next zone, the result screen shows the red panda walking across to it; when the attempt masters the final zone, the panda dances. Returning to the island passes `pandaCrossing` through router state, so the island repeats the walk from the completed stop to the newly opened one, then the "You are here" marker takes over. That state is cleared with `replace: true`, so a reload never replays the crossing. The island trail also marks the active stop with the panda. `prefers-reduced-motion` shows the final state without the walk.
+
+## 7. Upload and extraction flow
+
+1. The browser requires an active Supabase Auth session.
+2. Each file is uploaded directly to `documents/<user-id>/<random-name>`. Photo islands accept up to six images at a time and are read in the order selected; PDF islands accept one PDF. The first uploaded object is stored as the island's `file_url`; the rest remain in the owner's private folder.
+3. For a digital PDF the browser reads the text layer with `pdfjs-dist`; no file bytes leave the browser. A scanned PDF first tries the whole-file `extract-pdf-text` path; if the model rejects it or the file is over 8 MB, the browser renders each page to a JPEG and calls `ocr-handwritten` per page instead. Images call `ocr-handwritten` with only their private path, and the function downloads the object with the user-scoped client before calling Gemini. Multi-page photo islands call `ocr-handwritten` once per image and join the pages with `--- Page n ---` markers.
+   `pdfjs-dist` needs `crypto.randomUUID`, which browsers only expose in secure contexts; `src/lib/pdf.ts` installs a `getRandomValues`-based fallback so PDFs also read when the dev server is opened from a phone over `http://192.168.x.x`.
+4. The browser creates the island with extracted text and confidence metadata (the mean across photo pages).
+5. The learner edits and approves the text before `island-generate-zones` runs.
+
+No service-role key, Gemini key, raw PDF bytes, or image bytes are shipped to the browser. Reading digital PDFs client-side also keeps large textbooks under the Edge Function memory limit.
+
+## 8. Build and deployment
+
+### Web app
+
+```powershell
+npm run build          # typecheck + dist/
+npm run preview        # serve dist/ on http://localhost:4173
+```
+
+- Output: `dist/`
+- Runtime values: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
+- SPA fallback: all paths to `index.html`
+- PWA: `dist/manifest.webmanifest`, `dist/sw.js`, `dist/registerSW.js`
+
+### Supabase
+
+1. Run `supabase/migrations/001_initial_schema.sql`.
+2. Run `supabase/migrations/002_atomic_quiz_attempts.sql`.
+3. Run `supabase/migrations/003_grants.sql` (grants for the `authenticated` role; required on newer projects).
+4. Run `supabase/migrations/004_delete_account.sql` (legacy self-service deletion RPC, revoked in 007).
+5. Run `supabase/migrations/005_daily_loop.sql` (energy, quests and streak-freeze RPCs).
+6. Run `supabase/migrations/006_display_name.sql` (display-name support).
+7. Run `supabase/migrations/007_security_hardening.sql` (AI quotas, server-side quiz key, locked-zone guard, narrow grants, service-only `delete_account_for`).
+8. Run `supabase/migrations/008_reviews_and_energy_refill.sql` (once-per-day gem energy refill and its ledger index).
+9. Run `supabase/migrations/009_memorisle_branding.sql` (renames the auth-profile function/trigger and the local-date helper).
+10. Configure **Auth → Providers → Email**; enable **Confirm email** only after SMTP is working. Enable email OTP (length 6) for the passwordless path.
+11. Put `{{ .Token }}` in the **Magic Link** email template (see `supabase/templates/magic-link.html`).
+12. Configure **Auth → Emails → SMTP** before inviting users outside the Supabase project. Do not use Microsoft 365 SMTP: GoTrue's Magic Link message is rejected by Exchange Online (`504` / `502 5.3.3`). Use a transactional provider.
+13. Keep the Site URL / redirect URLs pointed at the deployed origin for fallback links and confirmation emails.
+14. Set `GEMINI_API_KEY` and `APP_ORIGIN` as Edge Function secrets.
+15. Deploy all top-level directories under `supabase/functions/`.
+
+## 9. Security and operations
+
+- Auth has two browser-side paths. **Password:** `signUp({ email, password })` then `signInWithPassword`. If the project requires confirmation, `signUp` returns no session and the UI moves to a "confirm your email" step. **Code:** `signInWithOtp` emails a 6-digit token (the Magic Link template must include `{{ .Token }}`), then `verifyOtp({ type: 'email' })` creates the session in the requesting tab and also marks the address confirmed. The **Sign in** tab sets `shouldCreateUser: false`; **Create account** sets it to `true`. Session state comes from `onAuthStateChange`.
+- Account deletion runs through the `delete-account` Edge Function. It uses the service role to page through and remove the caller's Storage objects, then calls `delete_account_for(uid)` (SECURITY DEFINER, executable only by `service_role`, scoped to the authenticated caller). The RPC deletes the `public.users` row, cascading to profiles, islands, zones, quizzes, attempts, reviews and gem transactions, then deletes the `auth.users` row. The browser calling `delete_account()` is revoked.
+- Every function returns JSON through `jsonResponse()` (`_shared/cors.ts`), which adds the CORS headers to the actual response. A bare `Response.json()` works from curl but fails in the browser with “Failed to send a request to the Edge Function”.
+- Email delivery is the fragile part, not the credentials. Supabase's built-in mailer only reaches project team members, and Microsoft 365 rejects the Magic Link template. Password sign-in avoids that template when **Confirm email** is off.
+- Never log auth tokens, cookies, document contents, or binary uploads.
+- Keep the Storage bucket private.
+- Do not expose service-role or Gemini secrets as `VITE_*`.
+- Keep quiz generation cached per user and zone.
+- Run the validation suite before deploying function changes.
+- The frontend build and Supabase function deployment are independent; a web build cannot replace a database migration or function deployment.
+
+## 10. Testing and performance
+
+```powershell
+npm run typecheck
+npm run test:functions   # 11 deterministic quiz-validation tests
+npm run test:e2e         # Playwright smoke tests (install browsers first)
+```
+
+Install the browser once with `npx playwright install chromium`.
+
+Vite splits stable dependency groups into React/router, TanStack Query, Framer Motion, and icon chunks. Route pages are lazy-loaded so login and dashboard do not eagerly download upload, review, quiz, island, and profile screens.
+
+Performance targets:
+
+- initial HTML and CSS below 25 KB gzip each;
+- initial JavaScript route payload below 250 KB gzip, excluding deferred route chunks;
+- individual lazy route chunks below 150 KB gzip where practical;
+- production builds must pass the typecheck.
