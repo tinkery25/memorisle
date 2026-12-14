@@ -4,7 +4,7 @@
 -- they stay reproducible, but an installed database still holds two internal
 -- identifiers from the old name:
 --
---   * public.handle_new_quizforge_user() and its auth trigger
+--   * public.handle_new_quizforge_user()
 --   * public.quizforge_local_date() and every function body that calls it
 --
 -- This migration renames them in place. Renaming the date helper is not enough
@@ -12,6 +12,12 @@
 -- that mentions the old name is redefined with the new one. `pg_get_functiondef`
 -- preserves SECURITY DEFINER, SET search_path and the rest of each definition,
 -- and CREATE OR REPLACE keeps the existing grants.
+--
+-- The auth trigger keeps its original name. Renaming a trigger requires
+-- ownership of auth.users, which the dashboard SQL editor role does not hold;
+-- renaming the function is safe because the trigger references it by OID and
+-- keeps firing. Do not add an ALTER TRIGGER here: it fails with
+-- "must be owner of table users".
 --
 -- Safe to run more than once.
 
@@ -29,22 +35,6 @@ BEGIN
       AND p.proname = 'handle_new_quizforge_user'
   ) THEN
     ALTER FUNCTION public.handle_new_quizforge_user() RENAME TO handle_new_memorisle_user;
-  END IF;
-END $$;
-
-DO $$
-BEGIN
-  IF EXISTS (
-    SELECT 1
-    FROM pg_trigger t
-    JOIN pg_class c ON c.oid = t.tgrelid
-    JOIN pg_namespace n ON n.oid = c.relnamespace
-    WHERE n.nspname = 'auth'
-      AND c.relname = 'users'
-      AND t.tgname = 'on_auth_user_created_quizforge'
-  ) THEN
-    ALTER TRIGGER on_auth_user_created_quizforge ON auth.users
-      RENAME TO on_auth_user_created_memorisle;
   END IF;
 END $$;
 
