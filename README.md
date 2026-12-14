@@ -240,7 +240,7 @@ Open **http://localhost:4173**, then:
 
 What is cached: the app shell, JS/CSS, icons and Google Fonts. Supabase and Gemini requests are always live network calls, so data is never stale. `registerType: 'autoUpdate'` activates a new service worker on the next load.
 
-Deploying to Cloudflare Pages / Netlify / Vercel: build command `npm run build`, output directory `dist`, and set the two `VITE_*` variables in the host's environment settings. The dev/prod branch, Supabase project and custom-domain setup is in [`DEPLOYMENT.md`](DEPLOYMENT.md).
+Deploying: `npm run build` writes `dist/`. The documented target is Cloudflare Workers with static assets (`wrangler.jsonc` holds the Worker name, asset directory and SPA fallback), and the same `dist/` works on Netlify or Vercel as a plain static site. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in the host's environment settings. The dev/prod branch, Supabase project, noindex flag and custom-domain setup is in [`DEPLOYMENT.md`](DEPLOYMENT.md).
 
 ---
 

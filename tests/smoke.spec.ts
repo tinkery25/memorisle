@@ -27,10 +27,18 @@ test('the email-code path moves to a six-digit code step', async ({ page }) => {
   await expect(page.getByText('learner@example.com')).toBeVisible();
 });
 
-test('unknown routes render the not-found page', async ({ page }) => {
-  await page.goto('/this-route-does-not-exist');
+test('an unknown route lands on the lost-panda 404 and can go back home', async ({ page }) => {
+  await page.goto('/this-island-does-not-exist');
 
-  await expect(page.getByText(/not found|does not exist|off the map/i).first()).toBeVisible();
+  await expect(page.getByText(/off the map/i).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: /This island isn.t on the map/i })).toBeVisible();
+  await expect(page.locator('.panda--lost')).toBeVisible();
+  await expect(page.getByText('/this-island-does-not-exist')).toBeVisible();
+  await expect(page.getByTestId('link-not-found-home')).toBeVisible();
+  await expect(page.getByTestId('link-not-found-upload')).toBeVisible();
+
+  await page.getByTestId('link-not-found-home').click();
+  await expect(page).toHaveURL(/\/login$/);
 });
 
 test('the reviews route is protected', async ({ page }) => {
@@ -38,3 +46,4 @@ test('the reviews route is protected', async ({ page }) => {
 
   await expect(page.getByTestId('tab-signin')).toBeVisible();
 });
+

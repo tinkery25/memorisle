@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // Production Worker (memorisle.com). The dev site uses wrangler.dev.jsonc so
+  // a build can never deploy the wrong branch to the production Worker.
+  "name": "memorisle",
+  "compatibility_date": "2026-12-14",
+  "assets": {
+    "directory": "./dist",
+    // Single-page app: any path without a file falls back to index.html, so
+    // deep links such as /reviews work on a hard refresh. Never add a root
+    // 404.html to dist or this fallback stops.
+    "not_found_handling": "single-page-application"
+  }
+}

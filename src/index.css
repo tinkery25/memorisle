@@ -525,6 +525,120 @@
   80% { transform: translateY(-1px) rotate(-2deg); }
 }
 
+/* Lost: the panda from the 404 page looks around, droops and blinks. */
+.panda--lost {
+  animation: panda-lost-sway 5.2s ease-in-out infinite;
+}
+.panda--lost .panda-head {
+  transform-box: view-box;
+  transform-origin: 32px 30px;
+  animation: panda-ponder 5.2s ease-in-out infinite;
+}
+.panda--lost .panda-ear-left {
+  transform-box: view-box;
+  transform-origin: 32px 21px;
+  transform: rotate(7deg);
+}
+.panda--lost .panda-ear-right {
+  transform-box: view-box;
+  transform-origin: 32px 21px;
+  transform: rotate(-7deg);
+}
+.panda--lost .panda-tail {
+  animation: panda-tail-droop 5.2s ease-in-out infinite;
+}
+.panda--lost .panda-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: panda-blink 4.6s ease-in-out infinite;
+}
+.panda--lost .panda-sweat {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: panda-sweat 3.6s ease-in infinite;
+}
+
+@keyframes panda-lost-sway {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-1.4px); }
+}
+@keyframes panda-ponder {
+  0%, 100% { transform: rotate(-4deg); }
+  32% { transform: rotate(4.5deg); }
+  58% { transform: rotate(1deg); }
+  76% { transform: rotate(-5deg); }
+}
+@keyframes panda-tail-droop {
+  0%, 100% { transform: rotate(7deg); }
+  50% { transform: rotate(-3deg); }
+}
+@keyframes panda-blink {
+  0%, 91%, 100% { transform: scaleY(1); }
+  94% { transform: scaleY(.08); }
+}
+@keyframes panda-sweat {
+  0%, 62% { opacity: 0; transform: translateY(-1.5px); }
+  70% { opacity: .95; }
+  100% { opacity: 0; transform: translateY(5px); }
+}
+
+/* The 404 scene: a dotted chart, a dashed trail and a wandering compass. */
+.lost-grid {
+  background-image: radial-gradient(hsl(var(--border) / .5) 1px, transparent 1px);
+  background-size: 26px 26px;
+  -webkit-mask-image: radial-gradient(ellipse at 50% 42%, #000 28%, transparent 76%);
+  mask-image: radial-gradient(ellipse at 50% 42%, #000 28%, transparent 76%);
+}
+.lost-float {
+  animation: lost-float 4.4s ease-in-out infinite;
+}
+.lost-float--late {
+  animation-delay: -1.8s;
+}
+.lost-route {
+  stroke-dasharray: 5 9;
+  animation: lost-route 2.6s linear infinite;
+}
+.lost-compass-needle {
+  transform-box: view-box;
+  transform-origin: 384px 82px;
+  animation: lost-compass 7.5s ease-in-out infinite;
+}
+.lost-cloud {
+  animation: lost-cloud 16s ease-in-out infinite alternate;
+}
+.lost-cloud--late {
+  animation-delay: -7s;
+}
+.lost-ripple {
+  animation: lost-ripple 5s ease-in-out infinite;
+}
+.lost-ripple--late {
+  animation-delay: -2.4s;
+}
+
+@keyframes lost-float {
+  0%, 100% { transform: translateY(0) rotate(-7deg); opacity: .8; }
+  50% { transform: translateY(-10px) rotate(5deg); opacity: 1; }
+}
+@keyframes lost-route {
+  to { stroke-dashoffset: -28; }
+}
+@keyframes lost-compass {
+  0%, 100% { transform: rotate(-16deg); }
+  26% { transform: rotate(13deg); }
+  48% { transform: rotate(-7deg); }
+  70% { transform: rotate(9deg); }
+}
+@keyframes lost-cloud {
+  from { transform: translateX(-7px); }
+  to { transform: translateX(9px); }
+}
+@keyframes lost-ripple {
+  0%, 100% { opacity: .25; transform: translateY(0); }
+  50% { opacity: .6; transform: translateY(1.5px); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .island-bob,
   .cloud-drift,
@@ -532,6 +646,11 @@
   .rope-sway,
   .panda,
   .panda *,
+  .lost-float,
+  .lost-route,
+  .lost-compass-needle,
+  .lost-cloud,
+  .lost-ripple,
   .fade-up {
     animation: none !important;
   }
