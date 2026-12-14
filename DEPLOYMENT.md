@@ -37,7 +37,7 @@ git checkout dev
 
 Run migrations against the dev database first, verify, then run the same file
 against production. Never edit an applied migration; add the next numbered
-file. `supabase/migrations/` currently ends at `009_memorisle_branding.sql`.
+file. `supabase/migrations/` currently ends at `010_upload_restrictions.sql`.
 
 ## First push to GitHub
 
@@ -85,6 +85,7 @@ dev site before a session.
    - `supabase/migrations/007_security_hardening.sql`
    - `supabase/migrations/008_reviews_and_energy_refill.sql`
    - `supabase/migrations/009_memorisle_branding.sql`
+   - `supabase/migrations/010_upload_restrictions.sql`
 
    There is no seed step. The `documents` Storage bucket, RLS policies, auth
    trigger and RPCs are created by the migrations. Sign up on the dev site to

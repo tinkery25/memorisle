@@ -185,6 +185,7 @@ npm run preview        # serve dist/ on http://localhost:4173
 7. Run `supabase/migrations/007_security_hardening.sql` (AI quotas, server-side quiz key, locked-zone guard, narrow grants, service-only `delete_account_for`).
 8. Run `supabase/migrations/008_reviews_and_energy_refill.sql` (once-per-day gem energy refill and its ledger index).
 9. Run `supabase/migrations/009_memorisle_branding.sql` (renames the auth-profile function and the local-date helper; the auth trigger keeps its name because renaming it needs ownership of `auth.users`).
+10. Run `supabase/migrations/010_upload_restrictions.sql` (limits the `documents` bucket to PDF/JPEG/PNG/WebP/HEIC/HEIF and 50 MB).
 10. Configure **Auth → Providers → Email**; enable **Confirm email** only after SMTP is working. Enable email OTP (length 6) for the passwordless path.
 11. Put `{{ .Token }}` in the **Magic Link** email template (see `supabase/templates/magic-link.html`).
 12. Configure **Auth → Emails → SMTP** before inviting users outside the Supabase project. Do not use Microsoft 365 SMTP: GoTrue's Magic Link message is rejected by Exchange Online (`504` / `502 5.3.3`). Use a transactional provider.

@@ -5,7 +5,7 @@ import { consumeAiQuota, errorResponse, jsonBody, requireAuth } from "../_shared
 
 const MAX_BODY_BYTES = 9_000_000;
 const MAX_IMAGE_BASE64 = 8_000_000;
-const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
+const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "application/pdf"]);
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return optionsResponse();

@@ -9,10 +9,28 @@ import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 import { extractPdfText, transcribeHandwritten, transcribeImage } from '@/lib/api';
 import { extractPdfTextFromFile, renderPdfPagesToImages } from '@/lib/pdf';
+import {
+  IMAGE_ACCEPT,
+  MAX_IMAGE_BYTES,
+  MAX_IMAGES,
+  MAX_PDF,
+  MAX_PDF_BYTES,
+  PDF_ACCEPT,
+  detectStudyFile,
+  formatMegabytes,
+} from '@/lib/uploads';
 
-/** A chapter is easier to photograph than to scan in one shot. */
-const MAX_IMAGES = 6;
-const MAX_PDF = 1;
+const PDF_DETAILS = [
+  ['Format', 'PDF only'],
+  ['Files', '1 per island'],
+  ['Limit', '50 MB'],
+] as const;
+
+const IMAGE_DETAILS = [
+  ['Format', 'JPEG · PNG · WebP'],
+  ['Photos', `Up to ${MAX_IMAGES}`],
+  ['Limit', '5 MB each'],
+] as const;
 
 export default function UploadPage() {
   const navigate = useNavigate();
@@ -20,7 +38,7 @@ export default function UploadPage() {
   const createIsland = useCreateIsland();
   const { user } = useAuth();
   const [title, setTitle] = useState('');
-  const [fileType, setFileType] = useState<'pdf' | 'image' | 'handwritten'>('image');
+  const [fileType, setFileType] = useState<'pdf' | 'image'>('image');
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
@@ -35,47 +53,67 @@ export default function UploadPage() {
     if (fileRef.current) fileRef.current.value = '';
   };
 
-  const handleFiles = (list: FileList | null) => {
+  const handleFiles = async (list: FileList | null) => {
     const picked = Array.from(list ?? []);
     if (!picked.length) return;
     setError('');
     setStatus('');
 
-    if (fileType === 'pdf') {
-      if (picked.length > MAX_PDF) {
-        setError('One PDF at a time. Split a large document, or add another island afterwards.');
+    try {
+      if (fileType === 'pdf') {
+        if (picked.length > MAX_PDF) {
+          setError('One PDF at a time. Split a large document, or add another island afterwards.');
+          return;
+        }
+        const pdf = picked[0];
+        const detected = await detectStudyFile(pdf);
+        if (!detected || detected.kind !== 'pdf') {
+          setError('That file is not a valid PDF. Choose a PDF, or switch to Images for photos.');
+          return;
+        }
+        if (pdf.size > MAX_PDF_BYTES) {
+          setError(
+            `That PDF is ${formatMegabytes(pdf.size)}. The limit is ${formatMegabytes(MAX_PDF_BYTES)}.`,
+          );
+          return;
+        }
+        setFiles([pdf]);
+        if (!title) setTitle(pdf.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' '));
         return;
       }
-      const pdf = picked[0];
-      if (!pdf.type.includes('pdf') && !/\.pdf$/i.test(pdf.name)) {
-        setError('Choose a PDF file, or switch to Image for photos.');
-        return;
-      }
-      setFiles([pdf]);
-      if (!title) setTitle(pdf.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' '));
-      return;
-    }
 
-    const images = picked.filter((file) => file.type.startsWith('image/'));
-    if (images.length !== picked.length) {
-      setError('Choose image files for a photo island, or switch to PDF.');
-      return;
+      if (picked.length > MAX_IMAGES) {
+        setError(`That is ${picked.length} images. Choose up to ${MAX_IMAGES} at a time.`);
+        return;
+      }
+
+      const detected = await Promise.all(picked.map((file) => detectStudyFile(file)));
+      if (detected.some((entry) => entry?.kind !== 'image')) {
+        setError('Use JPEG, PNG, WebP or HEIC photos. Switch to PDF for documents.');
+        return;
+      }
+      const oversized = picked.find((file) => file.size > MAX_IMAGE_BYTES);
+      if (oversized) {
+        setError(
+          `${oversized.name} is ${formatMegabytes(oversized.size)}. Each photo must be under ${formatMegabytes(MAX_IMAGE_BYTES)}.`,
+        );
+        return;
+      }
+
+      setFiles(picked);
+      if (!title) setTitle(picked[0].name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' '));
+    } catch {
+      setError('That file could not be read. Try choosing it again.');
     }
-    if (images.length > MAX_IMAGES) {
-      setError(`That is ${images.length} images. Choose up to ${MAX_IMAGES} at a time.`);
-      return;
-    }
-    setFiles(images);
-    if (!title) setTitle(images[0].name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' '));
   };
 
-  const uploadFile = async (file: File, label: string) => {
+  const uploadFile = async (file: File, label: string, mime: string) => {
     if (!supabase || !user) throw new Error('Sign in before uploading your notes.');
     setStatus(label);
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '-');
     const path = `${user.id}/${crypto.randomUUID()}-${safeName}`;
     const { error: uploadError } = await supabase.storage.from('documents').upload(path, file, {
-      contentType: file.type || 'application/octet-stream',
+      contentType: mime,
       upsert: false,
     });
     if (uploadError) throw uploadError;
@@ -117,10 +155,13 @@ export default function UploadPage() {
     forge.begin();
 
     try {
+      const types = await Promise.all(files.map((file) => detectStudyFile(file)));
+      if (types.some((entry) => !entry)) throw new Error('That file type is not supported.');
+
       const uploaded: string[] = [];
       for (const [index, file] of files.entries()) {
         const label = files.length > 1 ? `Uploading page ${index + 1} of ${files.length}…` : 'Uploading your document…';
-        uploaded.push(await uploadFile(file, label));
+        uploaded.push(await uploadFile(file, label, types[index]?.mime ?? 'application/octet-stream'));
       }
 
       let extractedText = '';
@@ -161,7 +202,7 @@ export default function UploadPage() {
         let confidenceTotal = 0;
         for (const [index, file] of files.entries()) {
           setStatus(files.length > 1 ? `Reading page ${index + 1} of ${files.length}…` : 'Transcribing your notes…');
-          const page = await transcribeHandwritten(uploaded[index], file.type || 'image/jpeg');
+          const page = await transcribeHandwritten(uploaded[index], types[index]?.mime ?? 'image/jpeg');
           pages.push(files.length > 1 ? `--- Page ${index + 1} ---\n${page.extractedText}` : page.extractedText);
           words.push(...(page.words ?? []));
           confidenceTotal += page.confidence;
@@ -217,12 +258,116 @@ export default function UploadPage() {
   const pageCount = files.length;
   const multiple = pageCount > 1;
   const fileSummary = pageCount === 0
-    ? 'Choose photos or a PDF'
+    ? (fileType === 'pdf' ? 'Choose a PDF' : 'Choose photos')
     : pageCount === 1
       ? files[0].name
       : `${pageCount} pages selected`;
+  const emptyHint = fileType === 'pdf'
+    ? 'A typed PDF or a scan — one document at a time'
+    : 'One clear photo per page, in reading order';
+  const hint = pageCount === 0
+    ? emptyHint
+    : multiple
+      ? 'We read them in the order shown'
+      : 'Ready to shape into an island';
+  const limitLine = fileType === 'pdf'
+    ? `1 PDF · up to ${formatMegabytes(MAX_PDF_BYTES)}`
+    : `Up to ${MAX_IMAGES} photos · ${formatMegabytes(MAX_IMAGE_BYTES)} each`;
 
   return (
-    <AppShell><PageFrame className="max-w-[980px]"><div className="mb-10"><button type="button" onClick={() => navigate('/')} data-testid="link-upload-back" className="inline-flex items-center gap-2 text-xs font-semibold text-muted-foreground"><ArrowLeft className="size-4" /> Back to overview</button></div><div className="grid gap-12 lg:grid-cols-[.85fr_1.15fr] lg:items-center"><div><p className="mb-4 field-label text-accent">Create a study island</p><h1 className="font-display text-6xl leading-[.92] tracking-[-0.05em]">Bring your<br /><em className="text-primary">notes.</em></h1><p className="mt-6 max-w-sm text-sm leading-relaxed text-muted-foreground">Upload the material you already have. A whole chapter can arrive as several photos, or one PDF — Memorisle will shape it into a clear path of zones.</p></div><form onSubmit={submit} className="rounded-[14px] border border-border/80 bg-card p-6 sm:p-9"><label className="mb-2 block text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground" htmlFor="island-title">Island name</label><input id="island-title" data-testid="input-island-title" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Cellular respiration" className="mb-7 w-full border-b border-border bg-transparent py-3 text-xl outline-none transition-colors placeholder:text-muted-foreground/50 focus:border-primary" /><input ref={fileRef} type="file" accept={fileType === 'pdf' ? '.pdf,application/pdf' : 'image/*'} multiple={fileType === 'image'} onChange={(event) => { handleFiles(event.target.files); event.target.value = ''; }} className="sr-only" data-testid="input-study-file" /><button type="button" onClick={() => fileRef.current?.click()} data-testid="button-choose-file" className="mb-5 flex w-full flex-col items-center justify-center rounded-[12px] border border-dashed border-primary/35 bg-secondary/15 px-6 py-10 text-center transition-colors hover:bg-secondary/25"><span className="mb-3 grid size-12 place-items-center rounded-2xl bg-card text-primary">{pageCount ? (fileType === 'pdf' ? <FileText className="size-6" /> : <FileImage className="size-6" />) : <UploadCloud className="size-6" />}</span><span className="text-sm font-semibold">{fileSummary}</span><span className="mt-1 max-w-full truncate px-2 text-xs text-muted-foreground">{pageCount === 0 ? 'Lecture notes, textbook pages, or a scan' : multiple ? 'We read them in the order shown' : 'Ready to shape into an island'}</span><span className="mt-3 font-mono text-[9px] uppercase tracking-[0.14em] text-muted-foreground/70" data-testid="text-upload-limit">Up to {MAX_IMAGES} photos per island · {MAX_PDF} PDF at a time</span></button><div className="mb-7 grid grid-cols-2 gap-3"><button type="button" onClick={() => chooseType('pdf')} data-testid="button-type-pdf" className={`flex items-center justify-center gap-2 rounded-[10px] border px-3 py-3 text-xs font-semibold ${fileType === 'pdf' ? 'border-primary bg-primary/5 text-primary' : 'border-border text-muted-foreground'}`}><FileText className="size-4" /> PDF</button><button type="button" onClick={() => chooseType('image')} data-testid="button-type-image" className={`flex items-center justify-center gap-2 rounded-[10px] border px-3 py-3 text-xs font-semibold ${fileType === 'image' ? 'border-primary bg-primary/5 text-primary' : 'border-border text-muted-foreground'}`}><FileImage className="size-4" /> Images</button></div>{error ? <p className="mb-4 text-xs text-destructive" data-testid="text-upload-error">{error}</p> : status ? <p className="mb-4 text-xs text-muted-foreground" data-testid="text-upload-status">{status}</p> : null}<ForgeActionButton type="submit" phase={forge.phase} testId="button-create-island" tone="primary" workingLabel="Building your island" doneLabel="Island built" idle={<>Continue to review <ArrowRight className="size-4" /></>} /></form></div></PageFrame></AppShell>
+    <AppShell>
+      <PageFrame className="max-w-[980px]">
+        <div className="mb-10">
+          <button type="button" onClick={() => navigate('/')} data-testid="link-upload-back" className="inline-flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+            <ArrowLeft className="size-4" /> Back to overview
+          </button>
+        </div>
+        <div className="grid gap-12 lg:grid-cols-[.85fr_1.15fr] lg:items-center">
+          <div>
+            <p className="mb-4 field-label text-accent">Create a study island</p>
+            <h1 className="font-display text-6xl leading-[.92] tracking-[-0.05em]">
+              Bring your<br /><em className="text-primary">notes.</em>
+            </h1>
+            <p className="mt-6 max-w-sm text-sm leading-relaxed text-muted-foreground">
+              Upload the material you already have. A chapter can arrive as a PDF or as several photos — Memorisle will shape it into a clear path of zones.
+            </p>
+          </div>
+          <form onSubmit={submit} className="rounded-[14px] border border-border/80 bg-card p-6 sm:p-9">
+            <label className="mb-2 block text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground" htmlFor="island-title">
+              Island name
+            </label>
+            <input
+              id="island-title"
+              data-testid="input-island-title"
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder="e.g. Cellular respiration"
+              className="mb-6 w-full border-b border-border bg-transparent py-3 text-xl outline-none transition-colors placeholder:text-muted-foreground/50 focus:border-primary"
+            />
+
+            <div className="mb-3 grid grid-cols-2 gap-2" role="group" aria-label="Source format">
+              <button
+                type="button"
+                onClick={() => chooseType('pdf')}
+                aria-pressed={fileType === 'pdf'}
+                data-testid="button-type-pdf"
+                className={`flex items-center justify-center gap-2 rounded-[10px] border px-3 py-3 text-xs font-semibold ${fileType === 'pdf' ? 'border-primary bg-primary/5 text-primary' : 'border-border text-muted-foreground'}`}
+              >
+                <FileText className="size-4" /> PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => chooseType('image')}
+                aria-pressed={fileType === 'image'}
+                data-testid="button-type-image"
+                className={`flex items-center justify-center gap-2 rounded-[10px] border px-3 py-3 text-xs font-semibold ${fileType === 'image' ? 'border-primary bg-primary/5 text-primary' : 'border-border text-muted-foreground'}`}
+              >
+                <FileImage className="size-4" /> Images
+              </button>
+            </div>
+
+            <input
+              ref={fileRef}
+              type="file"
+              accept={fileType === 'pdf' ? PDF_ACCEPT : IMAGE_ACCEPT}
+              multiple={fileType === 'image'}
+              onChange={(event) => {
+                void handleFiles(event.target.files);
+                event.target.value = '';
+              }}
+              className="sr-only"
+              data-testid="input-study-file"
+            />
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              data-testid="button-choose-file"
+              className="mb-4 flex w-full flex-col items-center justify-center rounded-[12px] border border-dashed border-primary/35 bg-secondary/15 px-6 py-9 text-center transition-colors hover:bg-secondary/25"
+            >
+              <span className="mb-3 grid size-12 place-items-center rounded-2xl bg-card text-primary">
+                {pageCount ? (fileType === 'pdf' ? <FileText className="size-6" /> : <FileImage className="size-6" />) : <UploadCloud className="size-6" />}
+              </span>
+              <span className="max-w-full truncate px-2 text-sm font-semibold">{fileSummary}</span>
+              <span className="mt-1 max-w-full truncate px-2 text-xs text-muted-foreground">{hint}</span>
+              <span className="mt-3 font-mono text-[9px] uppercase tracking-[0.14em] text-muted-foreground/70" data-testid="text-upload-limit">
+                {limitLine}
+              </span>
+            </button>
+
+            <dl className="mb-6 grid grid-cols-3 gap-px overflow-hidden rounded-[10px] border border-border bg-border">
+              {(fileType === 'pdf' ? PDF_DETAILS : IMAGE_DETAILS).map(([label, value]) => (
+                <div key={label} className="bg-card px-3 py-2.5">
+                  <dt className="font-mono text-[9px] uppercase tracking-[0.14em] text-muted-foreground/70">{label}</dt>
+                  <dd className="mt-0.5 text-[11px] font-semibold">{value}</dd>
+                </div>
+              ))}
+            </dl>
+
+            {error ? <p className="mb-4 text-xs text-destructive" data-testid="text-upload-error">{error}</p> : status ? <p className="mb-4 text-xs text-muted-foreground" data-testid="text-upload-status">{status}</p> : null}
+            <ForgeActionButton type="submit" phase={forge.phase} testId="button-create-island" tone="primary" workingLabel="Building your island" doneLabel="Island built" idle={<>Continue to review <ArrowRight className="size-4" /></>} />
+          </form>
+        </div>
+      </PageFrame>
+    </AppShell>
   );
 }
