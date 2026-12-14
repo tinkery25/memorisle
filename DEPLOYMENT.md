@@ -131,22 +131,60 @@ Create two Pages projects from the same repository:
 | Setting | Production project (`memorisle`) | Dev project (`memorisle-dev`) |
 | --- | --- | --- |
 | Production branch | `main` | `dev` |
+| Framework preset | None | None |
 | Build command | `npm run build` | `npm run build` |
-| Output directory | `dist` | `dist` |
+| Build output directory | `dist` | `dist` |
+| Root directory | `/` | `/` |
+| Build variable | `NODE_VERSION=22` | `NODE_VERSION=22` |
 | `VITE_SUPABASE_URL` | prod project URL | dev project URL |
 | `VITE_SUPABASE_ANON_KEY` | prod publishable key | dev publishable key |
 | Custom domain | `memorisle.com` | `memorisle.win` |
+
+Vite 7 needs Node 20.19+ or 22.12+, so pin `NODE_VERSION=22` rather than
+trusting the platform default.
 
 - Add the environment variables under **Settings -> Environment variables** for
   both **Production** and **Preview**.
 - Attach each custom domain under **Custom domains** and accept the CNAME
   Cloudflare offers. If the domain is registered with Cloudflare, DNS is
   already in the right account.
+- Deep links such as `/reviews` work without a `_redirects` file: Pages falls
+  back to the root `index.html` when no asset or top-level `404.html` matches.
+  Do not add a root `404.html`, or that fallback stops.
 - `public/_headers` is copied into `dist/` and applied by Pages. Its CSP allows
   `https://*.supabase.co`, so it works for both projects without edits.
 - The PWA service worker is production-only. After a deploy, hard-refresh once
   (or unregister the service worker) before judging whether the new bundle is
   live.
+
+### First deploy, click by click
+
+1. Push `main` (already done): `git push origin main`.
+2. Cloudflare dashboard -> **Workers & Pages** -> **Create** -> **Pages** ->
+   **Connect to Git**. Authorise GitHub and pick `tinkery25/memorisle`.
+3. Project name `memorisle`; production branch `main`.
+4. Build command `npm run build`; output `dist`; framework preset **None**;
+   root `/`.
+5. **Environment variables** (Production): `NODE_VERSION=22`,
+   `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`. Copy the two values from
+   `.env.local` — they are public build-time values, but never paste the
+   service-role key.
+6. **Save and Deploy**. The first build takes about two minutes.
+7. Open the `*.pages.dev` URL and check that the app boots and sign-in works.
+8. **Custom domains** -> **Set up a custom domain** -> `memorisle.com`. If the
+   zone is on Cloudflare, the CNAME and certificate are created automatically;
+   otherwise add the site to Cloudflare first and point the registrar's
+   nameservers at it.
+9. Add `www.memorisle.com` as a second custom domain, then create a
+   **Redirect Rule** (`www.memorisle.com/*` -> `https://memorisle.com/$1`, 301)
+   so the canonical origin matches `APP_ORIGIN`.
+10. Supabase -> **Authentication -> URL Configuration**: Site URL
+    `https://memorisle.com`, redirect URLs `https://memorisle.com/**` and
+    `http://localhost:5173/**`. Repeat on the dev project with
+    `https://memorisle.win`.
+11. Smoke test: `/`, `/login`, sign-in, upload a PDF, open an island, take a
+    quiz, refresh `/reviews` directly (SPA fallback), then check DevTools for
+    CSP or CORS errors.
 
 ## Deploy routine
 
