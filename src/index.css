@@ -473,10 +473,10 @@
 }
 
 .panda--cheer .panda-arm-left {
-  transform: rotate(-60deg);
+  transform: rotate(-14deg);
 }
 .panda--cheer .panda-arm-right {
-  transform: rotate(60deg);
+  transform: rotate(-48deg);
 }
 
 .panda--dance {
@@ -508,13 +508,13 @@
 }
 
 @keyframes panda-arm-left {
-  0%, 100% { transform: rotate(8deg); }
-  50% { transform: rotate(-70deg); }
+  0%, 100% { transform: rotate(-12deg); }
+  50% { transform: rotate(9deg); }
 }
 
 @keyframes panda-arm-right {
-  0%, 100% { transform: rotate(-8deg); }
-  50% { transform: rotate(70deg); }
+  0%, 100% { transform: rotate(-50deg); }
+  50% { transform: rotate(-28deg); }
 }
 
 @keyframes panda-dance {
@@ -531,18 +531,18 @@
 }
 .panda--lost .panda-head {
   transform-box: view-box;
-  transform-origin: 32px 30px;
+  transform-origin: 60px 42px;
   animation: panda-ponder 5.2s ease-in-out infinite;
 }
 .panda--lost .panda-ear-left {
   transform-box: view-box;
-  transform-origin: 32px 21px;
-  transform: rotate(7deg);
+  transform-origin: 41px 23px;
+  transform: rotate(14deg) translate(-1px, 1.5px);
 }
 .panda--lost .panda-ear-right {
   transform-box: view-box;
-  transform-origin: 32px 21px;
-  transform: rotate(-7deg);
+  transform-origin: 79px 23px;
+  transform: rotate(-14deg) translate(1px, 1.5px);
 }
 .panda--lost .panda-tail {
   animation: panda-tail-droop 5.2s ease-in-out infinite;

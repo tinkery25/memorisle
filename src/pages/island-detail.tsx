@@ -9,6 +9,22 @@ import { ZoneTrail } from '@/components/zone-trail';
 import { isIslandTheme, starsForProgress, themeForKey, themePalette } from '@/lib/island-theme';
 import type { PandaCrossing } from '@/lib/types';
 
+function readStoredCrossing(islandId: string): PandaCrossing | null {
+  try {
+    const key = `memorisle:panda-crossing:${islandId}`;
+    const raw = window.sessionStorage.getItem(key);
+    if (!raw) return null;
+    window.sessionStorage.removeItem(key);
+    const parsed = JSON.parse(raw) as Partial<PandaCrossing> | null;
+    if (typeof parsed?.fromId === 'string' && typeof parsed?.toId === 'string') {
+      return { fromId: parsed.fromId, toId: parsed.toId };
+    }
+  } catch {
+    // Corrupt or unavailable storage: fall back to router state only.
+  }
+  return null;
+}
+
 export default function IslandDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
@@ -18,7 +34,8 @@ export default function IslandDetailPage() {
   const clearedCrossing = useRef(false);
   const [crossing] = useState<PandaCrossing | null>(() => {
     const state = location.state as { pandaCrossing?: PandaCrossing } | null;
-    return state?.pandaCrossing ?? null;
+    const stored = readStoredCrossing(id);
+    return state?.pandaCrossing ?? stored;
   });
 
   useEffect(() => {

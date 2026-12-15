@@ -163,14 +163,27 @@ export default function QuizPage() {
             </button>
             <button
               type="button"
-              onClick={() =>
+              onClick={() => {
+                const crossing =
+                  result.nextZoneUnlocked && destination
+                    ? { fromId: zoneId, toId: destination.id }
+                    : null;
+                // Keep the crossing for the session so opening the island from
+                // the dashboard later still shows the panda walking the trail.
+                if (crossing) {
+                  try {
+                    window.sessionStorage.setItem(
+                      `memorisle:panda-crossing:${zone.data?.islandId}`,
+                      JSON.stringify(crossing),
+                    );
+                  } catch {
+                    // Private mode: the router state still carries the walk.
+                  }
+                }
                 setLocation(`/islands/${zone.data?.islandId}`, {
-                  state:
-                    result.nextZoneUnlocked && destination
-                      ? { pandaCrossing: { fromId: zoneId, toId: destination.id } }
-                      : null,
-                })
-              }
+                  state: crossing ? { pandaCrossing: crossing } : null,
+                });
+              }}
               data-testid="button-return-island"
               className="inline-flex items-center justify-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground"
             >

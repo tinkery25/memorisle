@@ -37,9 +37,10 @@ export function SessionWelcome({
       aria-modal="true"
       aria-label={`Welcome back, ${firstName}`}
       data-testid="session-welcome"
-      className="fixed inset-0 z-40 flex flex-col overflow-y-auto bg-background px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-10"
+      className="fixed inset-0 z-40 overflow-y-auto overscroll-contain bg-background"
     >
-      <div className="flex items-center justify-between">
+      <div className="flex min-h-full flex-col px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-10">
+      <div className="flex shrink-0 items-center justify-between">
         <div className="flex items-center gap-2.5">
           <img src="/logo-mark.png" alt="" aria-hidden className="size-7 rounded-[7px] object-cover" />
           <span className="text-[12px] font-semibold tracking-[-0.02em]">Memorisle</span>
@@ -133,7 +134,7 @@ export function SessionWelcome({
         </div>
       </div>
 
-      <div className="mx-auto w-full max-w-[440px]">
+      <div className="mx-auto w-full max-w-[440px] shrink-0">
         {questsReady > 0 && (
           <p className="mb-3 text-center text-[11px] text-muted-foreground">
             {questsReady} quest reward{questsReady === 1 ? '' : 's'} ready to collect.
@@ -165,6 +166,7 @@ export function SessionWelcome({
         <p className="mt-4 text-center font-mono text-[9px] uppercase tracking-[0.16em] text-muted-foreground">
           {reviewsDue > 0 ? 'Reviews never use energy' : 'Your route is ready when you are'}
         </p>
+      </div>
       </div>
     </div>
   );

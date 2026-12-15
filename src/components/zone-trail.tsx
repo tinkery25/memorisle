@@ -284,10 +284,13 @@ function StackTrail({
       }
       const rect = fromStop.getBoundingClientRect();
       const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (rect.top > window.innerHeight * 0.45 || rect.bottom > window.innerHeight - 96) {
+      // Always bring the crossing into view: the walk is the reward for passing
+      // the zone, so it should not start below the fold on a phone.
+      if (rect.top < 88 || rect.bottom > window.innerHeight - 110) {
         fromStop.scrollIntoView({
           behavior: reduced ? 'auto' : 'smooth',
           block: 'center',
+          inline: 'nearest',
         });
       }
       const base = container.getBoundingClientRect();
@@ -373,6 +376,28 @@ export function ZoneTrail({
     const timer = window.setTimeout(() => setWalkDone(true), 6000);
     return () => window.clearTimeout(timer);
   }, [crossingValid]);
+
+  // The desktop board can sit below the hero. Bring the departing stop into
+  // view before the panda sets off, matching the mobile trail.
+  useEffect(() => {
+    if (!crossingValid || !isDesktop) return undefined;
+    const board = boardRef.current;
+    if (!board) return undefined;
+    const timer = window.setTimeout(() => {
+      const stop = board.querySelector<HTMLElement>(
+        `[data-testid="zone-stop-${crossing?.fromId}"]`,
+      );
+      if (!stop) return;
+      const rect = stop.getBoundingClientRect();
+      if (rect.top >= 88 && rect.bottom <= window.innerHeight - 110) return;
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({
+        top: window.scrollY + rect.top - Math.max(88, window.innerHeight * 0.3),
+        behavior: reduced ? 'auto' : 'smooth',
+      });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [crossing, crossingValid, isDesktop]);
 
   if (zones.length === 0) {
     return (

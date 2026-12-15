@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion, useMotionValue, useReducedMotion } from 'framer-motion';
 import { RedPanda } from '@/components/red-panda';
 
 export type WalkPoint = { x: number; y: number };
@@ -60,6 +60,9 @@ export function ZoneWalker({
   }, []);
 
   const walkable = !reducedMotion && samples.length > 1;
+  const start = samples[0] ?? { x: 0, y: 0 };
+  const posX = useMotionValue(start.x);
+  const posY = useMotionValue(start.y);
 
   useEffect(() => {
     if (!walkable) {
@@ -76,27 +79,69 @@ export function ZoneWalker({
     return () => window.clearTimeout(timer);
   }, [phase, finish]);
 
-  if (!walkable) return null;
-
-  const start = samples[0];
-  const end = samples[samples.length - 1];
-  const distance = samples.reduce(
-    (total, point, index) =>
-      index === 0 ? 0 : total + Math.hypot(point.x - samples[index - 1].x, point.y - samples[index - 1].y),
-    0,
-  );
-  const walkDuration = clamp(distance / 300, 1.1, 2.4);
-  const xs = samples.map((point) => point.x);
-  const ys = samples.map((point) => point.y);
-  const times = samples.map((_, index) => index / (samples.length - 1));
-
-  const handleComplete = () => {
-    if (phase === 'walk') {
-      setPhase(perch ? 'hop' : 'settle');
-    } else if (phase === 'hop') {
+  // Walk and hop positions are stepped per frame instead of through keyframe
+  // interpolation: the path can have 25 samples, and the trail stays visible
+  // even when one axis never changes (the mobile stack is a straight line).
+  useEffect(() => {
+    if (phase !== 'walk' && phase !== 'hop') return undefined;
+    const end = samples[samples.length - 1];
+    if (!end || samples.length < 2) {
       setPhase('settle');
+      return undefined;
     }
-  };
+    const distance = samples.reduce(
+      (total, point, index) =>
+        index === 0
+          ? 0
+          : total + Math.hypot(point.x - samples[index - 1].x, point.y - samples[index - 1].y),
+      0,
+    );
+    const walkDuration = clamp(distance / 300, 1.1, 2.4) * 1000;
+    const lastIndex = samples.length - 1;
+    let raf = 0;
+    let startedAt: number | null = null;
+
+    const tick = (now: number) => {
+      if (startedAt === null) startedAt = now;
+      const elapsed = now - startedAt;
+
+      if (phase === 'walk') {
+        const t = Math.min(1, elapsed / walkDuration);
+        const scaled = t * lastIndex;
+        const index = Math.min(lastIndex - 1, Math.floor(scaled));
+        const fraction = scaled - index;
+        const from = samples[index];
+        const to = samples[index + 1];
+        posX.set(from.x + (to.x - from.x) * fraction);
+        posY.set(from.y + (to.y - from.y) * fraction);
+        if (t >= 1) {
+          setPhase(perch ? 'hop' : 'settle');
+          return;
+        }
+      } else if (perch) {
+        const t = Math.min(1, elapsed / 460);
+        const eased = 1 - (1 - t) ** 3;
+        const midX = (end.x + perch.x) / 2;
+        const midY = Math.min(end.y, perch.y) - 16;
+        const inverse = 1 - eased;
+        posX.set(inverse * inverse * end.x + 2 * inverse * eased * midX + eased * eased * perch.x);
+        posY.set(inverse * inverse * end.y + 2 * inverse * eased * midY + eased * eased * perch.y);
+        if (t >= 1) {
+          setPhase('settle');
+          return;
+        }
+      } else {
+        setPhase('settle');
+        return;
+      }
+      raf = window.requestAnimationFrame(tick);
+    };
+
+    raf = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(raf);
+  }, [phase, perch, posX, posY, samples]);
+
+  if (!walkable) return null;
 
   return (
     <motion.div
@@ -105,27 +150,11 @@ export function ZoneWalker({
       data-phase={phase}
       className="pointer-events-none absolute z-20"
       style={{
-        left: start.x,
-        top: start.y,
+        left: posX,
+        top: posY,
         translateX: '-50%',
         translateY: '-100%',
       }}
-      animate={
-        phase === 'walk'
-          ? { left: xs, top: ys }
-          : phase === 'hop' && perch
-            ? {
-                left: [end.x, (end.x + perch.x) / 2, perch.x],
-                top: [end.y, Math.min(end.y, perch.y) - 16, perch.y],
-              }
-            : undefined
-      }
-      transition={
-        phase === 'walk'
-          ? { duration: walkDuration, times, ease: 'linear' }
-          : { duration: 0.46, times: [0, 0.55, 1], ease: 'easeOut' }
-      }
-      onAnimationComplete={handleComplete}
     >
       <motion.div
         animate={
