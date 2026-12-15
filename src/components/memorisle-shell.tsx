@@ -67,7 +67,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const active = (href: string) => location === href || (href !== '/' && location.startsWith(href));
   const initials = initialsFor(profile.data?.displayName || (profile.isLoading ? '' : user?.email) || '');
   const links = [
-    { href: '/', label: 'Today', name: 'Overview', testId: 'link-mobile-overview', icon: Home },
+    { href: '/', label: 'Home', name: 'Overview', testId: 'link-mobile-overview', icon: Home },
     { href: '/upload', label: 'New', name: 'New island', testId: 'link-mobile-new-island', icon: Plus },
     { href: '/profile', label: 'You', name: 'Profile', testId: 'link-mobile-profile', icon: UserRound },
   ];
