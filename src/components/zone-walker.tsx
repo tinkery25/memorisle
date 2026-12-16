@@ -4,7 +4,13 @@ import { RedPanda } from '@/components/red-panda';
 
 export type WalkPoint = { x: number; y: number };
 
-type Phase = 'wait' | 'walk' | 'hop' | 'settle';
+type Phase = 'wait' | 'board' | 'walk' | 'hop' | 'settle';
+
+/** How long the panda sits in view before it sets off, so the walk is witnessed. */
+const HOLD_MS = 1200;
+const BOARD_MS = 360;
+/** After the pause: board hop + walk (up to 3.6s) + perch hop + settle. */
+export const WALKER_SAFETY_MS = 9000;
 
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
@@ -40,11 +46,17 @@ export function sampleTrailSegment(from: WalkPoint, to: WalkPoint, steps = 26): 
 export function ZoneWalker({
   samples,
   perch,
+  startPerch,
   onDone,
 }: {
   samples: WalkPoint[];
   /** Final resting spot, usually the shoulder of the destination badge. */
   perch?: WalkPoint;
+  /**
+   * Where the panda waits in view before setting off (the shoulder of the
+   * completed badge). Without it the panda waits on the first trail sample.
+   */
+  startPerch?: WalkPoint;
   onDone: () => void;
 }) {
   const reducedMotion = useReducedMotion();
@@ -61,17 +73,20 @@ export function ZoneWalker({
 
   const walkable = !reducedMotion && samples.length > 1;
   const start = samples[0] ?? { x: 0, y: 0 };
-  const posX = useMotionValue(start.x);
-  const posY = useMotionValue(start.y);
+  const initial = startPerch ?? start;
+  const posX = useMotionValue(initial.x);
+  const posY = useMotionValue(initial.y);
 
   useEffect(() => {
     if (!walkable) {
       finish();
       return undefined;
     }
-    const timer = window.setTimeout(() => setPhase('walk'), 820);
+    // Stay visible on the completed stop for a beat before moving. With a
+    // startPerch the panda first hops down onto the trail ('board').
+    const timer = window.setTimeout(() => setPhase(startPerch ? 'board' : 'walk'), HOLD_MS);
     return () => window.clearTimeout(timer);
-  }, [walkable, finish]);
+  }, [walkable, finish, startPerch]);
 
   useEffect(() => {
     if (phase !== 'settle') return undefined;
@@ -79,11 +94,11 @@ export function ZoneWalker({
     return () => window.clearTimeout(timer);
   }, [phase, finish]);
 
-  // Walk and hop positions are stepped per frame instead of through keyframe
-  // interpolation: the path can have 25 samples, and the trail stays visible
-  // even when one axis never changes (the mobile stack is a straight line).
+  // Board, walk and hop positions are stepped per frame instead of through
+  // keyframe interpolation: the path can have 25 samples, and the trail stays
+  // visible even when one axis never changes (the mobile stack is a line).
   useEffect(() => {
-    if (phase !== 'walk' && phase !== 'hop') return undefined;
+    if (phase !== 'board' && phase !== 'walk' && phase !== 'hop') return undefined;
     const end = samples[samples.length - 1];
     if (!end || samples.length < 2) {
       setPhase('settle');
@@ -96,7 +111,8 @@ export function ZoneWalker({
           : total + Math.hypot(point.x - samples[index - 1].x, point.y - samples[index - 1].y),
       0,
     );
-    const walkDuration = clamp(distance / 300, 1.1, 2.4) * 1000;
+    // Slower than the old crossing so the walk reads as a walk, not a jump.
+    const walkDuration = clamp(distance / 180, 1.8, 3.6) * 1000;
     const lastIndex = samples.length - 1;
     let raf = 0;
     let startedAt: number | null = null;
@@ -105,7 +121,25 @@ export function ZoneWalker({
       if (startedAt === null) startedAt = now;
       const elapsed = now - startedAt;
 
-      if (phase === 'walk') {
+      if (phase === 'board') {
+        // Hop from the shoulder of the completed badge down onto the trail.
+        if (!startPerch) {
+          setPhase('walk');
+          return;
+        }
+        const t = Math.min(1, elapsed / BOARD_MS);
+        const eased = 1 - (1 - t) ** 3;
+        const target = samples[0];
+        const midX = (startPerch.x + target.x) / 2;
+        const midY = Math.min(startPerch.y, target.y) - 22;
+        const inverse = 1 - eased;
+        posX.set(inverse * inverse * startPerch.x + 2 * inverse * eased * midX + eased * eased * target.x);
+        posY.set(inverse * inverse * startPerch.y + 2 * inverse * eased * midY + eased * eased * target.y);
+        if (t >= 1) {
+          setPhase('walk');
+          return;
+        }
+      } else if (phase === 'walk') {
         const t = Math.min(1, elapsed / walkDuration);
         const scaled = t * lastIndex;
         const index = Math.min(lastIndex - 1, Math.floor(scaled));
@@ -139,7 +173,7 @@ export function ZoneWalker({
 
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
-  }, [phase, perch, posX, posY, samples]);
+  }, [phase, perch, startPerch, posX, posY, samples]);
 
   if (!walkable) return null;
 
@@ -158,13 +192,13 @@ export function ZoneWalker({
     >
       <motion.div
         animate={
-          phase === 'hop'
+          phase === 'hop' || phase === 'board'
             ? { rotate: [-9, 7, 0], scale: [1, 1.12, 1] }
             : { rotate: 0, scale: 1 }
         }
         transition={
-          phase === 'hop'
-            ? { duration: 0.46, times: [0, 0.55, 1], ease: 'easeOut' }
+          phase === 'hop' || phase === 'board'
+            ? { duration: phase === 'board' ? 0.36 : 0.46, times: [0, 0.55, 1], ease: 'easeOut' }
             : { duration: 0.2 }
         }
       >

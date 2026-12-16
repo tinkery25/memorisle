@@ -7,7 +7,7 @@ import { starsForMastery, themePalette } from '@/lib/island-theme';
 import { StarRow } from '@/components/island-art';
 import { ProgressBar } from '@/components/memorisle-shell';
 import { RedPanda } from '@/components/red-panda';
-import { ZoneWalker, sampleTrailSegment, type WalkPoint } from '@/components/zone-walker';
+import { ZoneWalker, WALKER_SAFETY_MS, sampleTrailSegment, type WalkPoint } from '@/components/zone-walker';
 
 type Point = { x: number; y: number };
 
@@ -305,7 +305,7 @@ function StackTrail({
 
   useEffect(() => {
     if (!crossing) return undefined;
-    const timer = window.setTimeout(() => setWalkDone(true), 5000);
+    const timer = window.setTimeout(() => setWalkDone(true), WALKER_SAFETY_MS);
     return () => window.clearTimeout(timer);
   }, [crossing]);
 
@@ -361,7 +361,7 @@ export function ZoneTrail({
   const toIndex = crossing ? zones.findIndex((zone) => zone.id === crossing.toId) : -1;
   const crossingValid = Boolean(crossing) && fromIndex >= 0 && toIndex >= 0;
   const [walkDone, setWalkDone] = useState(!crossingValid);
-  const walkRef = useRef<{ samples: WalkPoint[]; perch: WalkPoint } | null>(null);
+  const walkRef = useRef<{ samples: WalkPoint[]; startPerch: WalkPoint; perch: WalkPoint } | null>(null);
 
   useEffect(() => {
     const element = boardRef.current;
@@ -373,7 +373,7 @@ export function ZoneTrail({
 
   useEffect(() => {
     if (!crossingValid) return undefined;
-    const timer = window.setTimeout(() => setWalkDone(true), 6000);
+    const timer = window.setTimeout(() => setWalkDone(true), WALKER_SAFETY_MS);
     return () => window.clearTimeout(timer);
   }, [crossingValid]);
 
@@ -431,7 +431,17 @@ export function ZoneTrail({
       y: (point.y / 100) * boardHeight,
     }));
     const end = px[px.length - 1];
-    walkRef.current = { samples: px, perch: { x: end.x + 64, y: end.y - 10 } };
+    const fromPoint = points[fromIndex];
+    walkRef.current = {
+      samples: px,
+      // Same shoulder of the badge where the resting panda sits ("You are
+      // here"), so the panda is visible on the completed zone before it walks.
+      startPerch: {
+        x: (fromPoint.x / 100) * width + 64,
+        y: (fromPoint.y / 100) * boardHeight - 10,
+      },
+      perch: { x: end.x + 64, y: end.y - 10 },
+    };
   }
   const walk = walkRef.current;
 
@@ -486,6 +496,7 @@ export function ZoneTrail({
             {walk && !walkDone && (
               <ZoneWalker
                 samples={walk.samples}
+                startPerch={walk.startPerch}
                 perch={walk.perch}
                 onDone={() => setWalkDone(true)}
               />

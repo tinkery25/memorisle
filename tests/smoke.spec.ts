@@ -7,6 +7,10 @@ test('the public landing page explains the product and hosts a sample quiz', asy
   await expect(page).toHaveTitle(/study islands/i);
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://memorisle.com/');
   await expect(page.getByTestId('link-hero-start')).toBeVisible();
+  // Search-engine ownership tags must stay on the landing document.
+  await expect(page.locator('meta[name="google-site-verification"]')).toHaveAttribute('content', 'RQsMl7RB08PXgZBhSAM52TkZpFh2oD0tVB5_7ZiMeC8');
+  await expect(page.locator('meta[name="msvalidate.01"]')).toHaveAttribute('content', 'F3F375BE1C31CEF87B756E9670ECBCA7');
+
   // The swash wordmark sits beside the panda tile in the header.
   await expect(page.locator('header img[src="/wordmark.png"]')).toBeVisible();
 

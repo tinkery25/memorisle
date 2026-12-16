@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight, Compass, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useGetIsland } from '@/hooks/use-memorisle';
 import { AppShell, PageFrame, SectionLabel } from '@/components/memorisle-shell';
 import { ErrorState, LoadingState, errorMessage } from '@/components/states';
@@ -9,7 +9,7 @@ import { ZoneTrail } from '@/components/zone-trail';
 import { isIslandTheme, starsForProgress, themeForKey, themePalette } from '@/lib/island-theme';
 import type { PandaCrossing } from '@/lib/types';
 
-function readStoredCrossing(islandId: string): PandaCrossing | null {
+function takeStoredCrossing(islandId: string): PandaCrossing | null {
   try {
     const key = `memorisle:panda-crossing:${islandId}`;
     const raw = window.sessionStorage.getItem(key);
@@ -25,25 +25,50 @@ function readStoredCrossing(islandId: string): PandaCrossing | null {
   return null;
 }
 
+function clearStoredCrossing(islandId: string) {
+  try {
+    window.sessionStorage.removeItem(`memorisle:panda-crossing:${islandId}`);
+  } catch {
+    // Private mode: nothing to clear.
+  }
+}
+
 export default function IslandDetailPage() {
   const { id = '' } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
   const location = useLocation();
-  const navigate = useNavigate();
   const island = useGetIsland(id);
   const clearedCrossing = useRef(false);
   const [crossing] = useState<PandaCrossing | null>(() => {
     const state = location.state as { pandaCrossing?: PandaCrossing } | null;
-    const stored = readStoredCrossing(id);
-    return state?.pandaCrossing ?? stored;
+    if (state?.pandaCrossing) {
+      // The router state is enough for this visit; drop the session fallback
+      // so the walk does not replay the next time the island is opened.
+      clearStoredCrossing(id);
+      return state.pandaCrossing;
+    }
+    return takeStoredCrossing(id);
   });
 
+  // Clear the one-shot router state from the history entry WITHOUT navigating.
+  // A navigate(..., { replace: true, state: null }) here re-rendered the route
+  // through AnimatePresence, remounting this page a beat after it opened: the
+  // fresh mount had no crossing and the panda appeared already resting on the
+  // next zone instead of walking there.
   useEffect(() => {
     if (clearedCrossing.current) return;
     clearedCrossing.current = true;
     if (!crossing) return;
-    navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
-  }, [crossing, location.pathname, location.search, navigate]);
+    try {
+      const historyState = window.history.state;
+      if (historyState && typeof historyState === 'object' && 'usr' in historyState) {
+        window.history.replaceState({ ...historyState, usr: null }, '');
+      }
+    } catch {
+      // History is unavailable (rare embedded webviews): the in-memory
+      // crossing still drives the walk for this visit.
+    }
+  }, [crossing]);
 
   const requestedTheme = searchParams.get('theme');
   const storedTheme = typeof window !== 'undefined' ? window.sessionStorage.getItem(`memorisle:island-theme:${id}`) : null;
