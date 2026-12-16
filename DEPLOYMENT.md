@@ -210,7 +210,11 @@ Notes that matter:
   header change before pushing. Run `npm run build` first.
 - The PWA service worker is production-only. After a deploy, hard-refresh once
   (or unregister the service worker) before judging whether the new bundle is
-  live.
+  live. The service worker precaches static assets only: every navigation goes
+  to the network so the Worker can answer with the right HTML and status. Do
+  not add Workbox's `navigateFallback`; it would serve the app shell to `/`,
+  `/about` and unknown paths with a cached `200`, hiding the prerendered pages
+  and the real 404.
 - Vite 7 needs Node 20.19+ or 22.12+, so pin `NODE_VERSION=22` rather than
   trusting the platform default. The repo also has `.nvmrc` set to `22`.
 
