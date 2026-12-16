@@ -9,88 +9,204 @@
  *
  * Usage (PowerShell):
  *   $env:SUPABASE_URL = "https://<project-ref>.supabase.co"
- *   $env:SUPABASE_SERVICE_ROLE_KEY = "<service_role key>"   # never commit or paste in chat
+ *   $env:SUPABASE_SERVICE_ROLE_KEY = "<secret key or legacy service_role JWT>"
  *   node scripts/cleanup-orphaned-storage.mjs              # report only
  *   node scripts/cleanup-orphaned-storage.mjs --delete     # actually delete
  *
- * The service role key is required because the script lists Auth users and
- * deletes Storage objects. Run it against one project at a time and read the
- * report before adding --delete.
+ * If the Auth Admin API rejects the key, run `select id from auth.users;` in
+ * the Supabase SQL editor, save the result to a text file and pass it instead:
+ *
+ *   node scripts/cleanup-orphaned-storage.mjs --users-from active-users.txt
+ *
+ * Never commit the key or paste it into chat. The script never prints it.
  */
 
-const URL_BASE = (process.env.SUPABASE_URL ?? '').replace(/\/$/, '');
-const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
-const DELETE = process.argv.includes('--delete');
-const BUCKET = 'documents';
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const PAGE = 1000;
+import { readFileSync } from 'node:fs';
 
-if (!URL_BASE || !KEY) {
-  console.error('Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY first.');
-  process.exit(1);
+const BUCKET = 'documents';
+const UUID_EXACT =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LIST_LIMIT = 1000;
+const BATCH = 100;
+const MAX_PAGES = 100000;
+
+const args = process.argv.slice(2);
+const DELETE = args.includes('--delete');
+const HELP = args.includes('--help') || args.includes('-h');
+const usersFromIndex = args.indexOf('--users-from');
+const usersFrom =
+  usersFromIndex >= 0 ? args[usersFromIndex + 1] : null;
+
+function cleanEnv(name) {
+  let value = (process.env[name] ?? '').trim();
+  if (
+    (value.startsWith('"') && value.endsWith('"')) ||
+    (value.startsWith("'") && value.endsWith("'"))
+  ) {
+    value = value.slice(1, -1).trim();
+  }
+  return value;
 }
 
-const headers = {
-  apikey: KEY,
-  Authorization: `Bearer ${KEY}`,
-  'Content-Type': 'application/json',
+function decodeJwtPayload(token) {
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const payload = JSON.parse(Buffer.from(base64, 'base64').toString('utf8'));
+    return payload && typeof payload === 'object' ? payload : null;
+  } catch {
+    return null;
+  }
+}
+
+function describeKey(key) {
+  if (key.startsWith('sb_publishable_')) {
+    return {
+      label: 'publishable key (sb_publishable_...)',
+      problem:
+        'That is the publishable key, which is meant for browsers. It cannot list Auth users or delete Storage objects. ' +
+        'Use the Secret key (starts with sb_secret_...) or the legacy service_role JWT from Project Settings -> API keys.',
+    };
+  }
+  if (key.startsWith('sb_secret_')) {
+    return { label: 'secret key (sb_secret_...)', problem: null };
+  }
+  const payload = decodeJwtPayload(key);
+  if (payload) {
+    const role = typeof payload.role === 'string' ? payload.role : '(no role claim)';
+    if (role !== 'service_role') {
+      return {
+        label: `JWT with role "${role}"`,
+        problem:
+          `That JWT has role "${role}", not "service_role". The anon/publishable key cannot use the Auth Admin API ` +
+          'or delete other users\' files. Copy the service_role key from Project Settings -> API keys ' +
+          '(the Legacy API keys section if your project still lists it there).',
+      };
+    }
+    return { label: 'legacy JWT with role "service_role"', problem: null };
+  }
+  return {
+    label: 'unrecognised key format',
+    problem:
+      'The key is neither a Supabase secret key (sb_secret_...) nor a service_role JWT. ' +
+      'Copy the Secret key or the legacy service_role JWT from Project Settings -> API keys.',
+  };
+}
+
+function printHelp() {
+  console.log(`Remove uploads in the "${BUCKET}" bucket whose Auth user no longer exists.
+
+Environment:
+  SUPABASE_URL               https://<project-ref>.supabase.co
+  SUPABASE_SERVICE_ROLE_KEY  Secret key (sb_secret_...) or legacy service_role JWT
+
+Options:
+  --delete                   Actually delete files (default is a read-only report)
+  --users-from <file>        Read active user ids from a file instead of Auth Admin
+                             (for example the output of: select id from auth.users;)
+  --help                     Show this message
+
+Run against one project at a time (dev first) and read the report before --delete.`);
+}
+
+const URL_BASE = cleanEnv('SUPABASE_URL').replace(/\/+$/, '');
+const KEY = cleanEnv('SUPABASE_SERVICE_ROLE_KEY');
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const request = async (path, init = {}) => {
+  const response = await fetch(`${URL_BASE}${path}`, {
+    ...init,
+    headers: {
+      apikey: KEY,
+      Authorization: `Bearer ${KEY}`,
+      'Content-Type': 'application/json',
+      // No keep-alive pool: on Windows, Node 24 can abort during shutdown
+      // while pooled fetch sockets are still closing.
+      Connection: 'close',
+      ...(init.headers ?? {}),
+    },
+  });
+  const text = await response.text();
+  if (!response.ok) {
+    throw new HttpError(response.status, `${init.method ?? 'GET'} ${path} -> HTTP ${response.status} ${text.slice(0, 220)}`);
+  }
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
 };
 
-async function request(path, init = {}) {
-  const response = await fetch(`${URL_BASE}${path}`, { ...init, headers: { ...headers, ...(init.headers ?? {}) } });
-  if (!response.ok) {
-    const detail = await response.text().catch(() => '');
-    throw new Error(`${init.method ?? 'GET'} ${path} -> ${response.status} ${detail.slice(0, 200)}`);
-  }
-  return response.json();
-}
-
-/** Every account id in Auth, across all pages. */
+/**
+ * Every account id in Auth. Pages until the server returns an empty page, so
+ * a server-side cap on per_page cannot make the script stop early and mistake
+ * the remaining accounts for orphans.
+ */
 async function listUserIds() {
   const ids = new Set();
-  for (let page = 1; page < 1000; page += 1) {
-    const data = await request(`/auth/v1/admin/users?page=${page}&per_page=${PAGE}`);
+  let page = 1;
+  for (; page <= MAX_PAGES; page += 1) {
+    const data = await request(`/auth/v1/admin/users?page=${page}&per_page=1000`);
     const users = Array.isArray(data?.users) ? data.users : [];
     for (const user of users) if (typeof user?.id === 'string') ids.add(user.id.toLowerCase());
-    if (users.length < PAGE) break;
+    if (!users.length) return ids;
+  }
+  throw new Error('Stopped paging Auth users after too many pages.');
+}
+
+function readUserIdsFromFile(file) {
+  const text = readFileSync(file, 'utf8');
+  const ids = new Set();
+  for (const match of text.matchAll(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi)) {
+    ids.add(match[0].toLowerCase());
+  }
+  if (!ids.size) {
+    throw new Error(`No user ids found in ${file}. Put one uuid per line (or the raw SQL output) in that file.`);
   }
   return ids;
 }
 
-/** Top-level entries of the bucket (one folder per uploader). */
-async function listRoot() {
-  const entries = [];
-  for (let offset = 0; ; offset += PAGE) {
-    const page = await request(`/storage/v1/object/list/${BUCKET}`, {
-      method: 'POST',
-      body: JSON.stringify({ prefix: '', limit: PAGE, offset, sortBy: { column: 'name', order: 'asc' } }),
-    });
-    const rows = Array.isArray(page) ? page : [];
-    entries.push(...rows);
-    if (rows.length < PAGE) break;
-  }
-  return entries;
+/** One page of bucket entries; offset always advances by what came back. */
+async function listPage(prefix, offset) {
+  const data = await request(`/storage/v1/object/list/${BUCKET}`, {
+    method: 'POST',
+    body: JSON.stringify({ prefix, limit: LIST_LIMIT, offset, sortBy: { column: 'name', order: 'asc' } }),
+  });
+  return Array.isArray(data) ? data : [];
 }
 
-/** Every file path under a folder prefix. */
+async function listAll(prefix) {
+  const rows = [];
+  let offset = 0;
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const chunk = await listPage(prefix, offset);
+    rows.push(...chunk);
+    if (!chunk.length) break;
+    offset += chunk.length;
+  }
+  return rows;
+}
+
+/** Every file path under a folder prefix, descending into nested folders. */
 async function listFiles(prefix) {
   const files = [];
   const folders = [prefix];
   while (folders.length) {
     const current = folders.pop();
-    for (let offset = 0; ; offset += PAGE) {
-      const page = await request(`/storage/v1/object/list/${BUCKET}`, {
-        method: 'POST',
-        body: JSON.stringify({ prefix: current, limit: PAGE, offset }),
-      });
-      const rows = Array.isArray(page) ? page : [];
-      for (const row of rows) {
-        const path = `${current}/${row.name}`;
-        // Folders come back without an object id; files have one.
-        if (row.id) files.push(path);
-        else folders.push(path);
-      }
-      if (rows.length < PAGE) break;
+    const rows = await listAll(current);
+    for (const row of rows) {
+      const path = `${current}/${row.name}`;
+      // Folders come back without an object id; files have one.
+      if (row.id) files.push(path);
+      else folders.push(path);
     }
   }
   return files;
@@ -98,8 +214,8 @@ async function listFiles(prefix) {
 
 async function remove(paths) {
   let removed = 0;
-  for (let index = 0; index < paths.length; index += 100) {
-    const batch = paths.slice(index, index + 100);
+  for (let index = 0; index < paths.length; index += BATCH) {
+    const batch = paths.slice(index, index + BATCH);
     const result = await request(`/storage/v1/object/${BUCKET}`, {
       method: 'DELETE',
       body: JSON.stringify({ prefixes: batch }),
@@ -109,37 +225,110 @@ async function remove(paths) {
   return removed;
 }
 
-const userIds = await listUserIds();
-const root = await listRoot();
-console.log(`Accounts: ${userIds.size}. Top-level entries in ${BUCKET}: ${root.length}.`);
+async function main() {
+  if (HELP) {
+    printHelp();
+    return;
+  }
+  if (!URL_BASE || !KEY) {
+    console.error('Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY first (see --help).');
+    process.exitCode = 1;
+    return;
+  }
+  if (!URL_BASE.startsWith('https://') && !URL_BASE.startsWith('http://127.0.0.1')) {
+    console.error(`SUPABASE_URL should start with https:// (for example https://<project-ref>.supabase.co). Got "${URL_BASE}".`);
+    process.exitCode = 1;
+    return;
+  }
 
-const otherEntries = root.filter((entry) => !UUID.test(String(entry.name))).map((entry) => entry.name);
-if (otherEntries.length) {
-  console.log(`Skipped (not a user folder): ${otherEntries.join(', ')}`);
-}
+  const keyInfo = describeKey(KEY);
+  console.log(`Key detected: ${keyInfo.label}.`);
+  if (keyInfo.problem) {
+    console.error(keyInfo.problem);
+    process.exitCode = 1;
+    return;
+  }
 
-const orphanFolders = root
-  .map((entry) => String(entry.name))
-  .filter((name) => UUID.test(name) && !userIds.has(name.toLowerCase()));
+  let userIds;
+  if (usersFrom) {
+    userIds = readUserIdsFromFile(usersFrom);
+    console.log(`Active accounts: ${userIds.size} (read from ${usersFrom}).`);
+  } else {
+    try {
+      userIds = await listUserIds();
+    } catch (error) {
+      if (error instanceof HttpError && (error.status === 401 || error.status === 403)) {
+        console.error(
+          'Supabase rejected the request to the Auth Admin API. The Storage API may still accept this key, ' +
+            'so either:\n' +
+            '  1. use the legacy service_role JWT from Project Settings -> API keys (Legacy API keys), or\n' +
+            '  2. run `select id from auth.users;` in the SQL editor, save the output to active-users.txt and rerun with\n' +
+            '     --users-from active-users.txt\n' +
+            `Details: ${error.message}`,
+        );
+        process.exitCode = 1;
+        return;
+      }
+      throw error;
+    }
+    console.log(`Accounts: ${userIds.size}.`);
+  }
 
-if (!orphanFolders.length) {
-  console.log('No orphaned upload folders — Storage is clean.');
-  process.exit(0);
-}
+  let root;
+  try {
+    root = await listAll('');
+  } catch (error) {
+    if (error instanceof HttpError && (error.status === 401 || error.status === 403)) {
+      console.error(
+        `Supabase rejected the Storage request with this key. Use the Secret key (sb_secret_...) or the legacy ` +
+          `service_role JWT from Project Settings -> API keys. Details: ${error.message}`,
+      );
+      process.exitCode = 1;
+      return;
+    }
+    throw error;
+  }
 
-let totalFiles = 0;
-for (const folder of orphanFolders) {
-  const files = await listFiles(folder);
-  totalFiles += files.length;
-  console.log(`${DELETE ? 'Deleting' : 'Would delete'} ${folder}: ${files.length} file${files.length === 1 ? '' : 's'}`);
-  if (DELETE && files.length) {
-    const removed = await remove(files);
-    console.log(`  removed ${removed}`);
+  console.log(`Top-level entries in ${BUCKET}: ${root.length}.`);
+  const otherEntries = root
+    .map((entry) => String(entry.name))
+    .filter((name) => !UUID_EXACT.test(name));
+  if (otherEntries.length) {
+    console.log(`Skipped (not a user folder): ${otherEntries.join(', ')}`);
+  }
+
+  const orphanFolders = root
+    .map((entry) => String(entry.name))
+    .filter((name) => UUID_EXACT.test(name) && !userIds.has(name.toLowerCase()));
+
+  if (!orphanFolders.length) {
+    console.log('No orphaned upload folders - Storage is clean.');
+    return;
+  }
+
+  let totalFiles = 0;
+  for (const folder of orphanFolders) {
+    const files = await listFiles(folder);
+    totalFiles += files.length;
+    console.log(`${DELETE ? 'Deleting' : 'Would delete'} ${folder}: ${files.length} file${files.length === 1 ? '' : 's'}`);
+    if (DELETE && files.length) {
+      const removed = await remove(files);
+      console.log(`  removed ${removed}`);
+    }
+  }
+
+  if (DELETE) {
+    console.log(
+      `Done. Removed ${totalFiles} orphaned file${totalFiles === 1 ? '' : 's'} from ${orphanFolders.length} folder${orphanFolders.length === 1 ? '' : 's'}.`,
+    );
+  } else {
+    console.log(
+      `Found ${totalFiles} orphaned file${totalFiles === 1 ? '' : 's'} in ${orphanFolders.length} folder${orphanFolders.length === 1 ? '' : 's'}. Re-run with --delete to remove them.`,
+    );
   }
 }
 
-if (DELETE) {
-  console.log(`Done. Removed ${totalFiles} orphaned file${totalFiles === 1 ? '' : 's'} from ${orphanFolders.length} folder${orphanFolders.length === 1 ? '' : 's'}.`);
-} else {
-  console.log(`Found ${totalFiles} orphaned file${totalFiles === 1 ? '' : 's'} in ${orphanFolders.length} folder${orphanFolders.length === 1 ? '' : 's'}. Re-run with --delete to remove them.`);
-}
+main().catch((error) => {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
+});

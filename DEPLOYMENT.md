@@ -332,15 +332,24 @@ group by 1;
 ```
 
 To remove them, run the script with the **production** project URL and its
-**service role** key in your own terminal (never paste the key into chat, and
-do not commit it):
+**Secret key** (`sb_secret_...`) or legacy **service_role** JWT in your own
+terminal. Do not use the publishable/anon key: it cannot read Auth users or
+delete files, and the script says so before making a request. Never paste the
+key into chat or commit it:
 
 ```powershell
 $env:SUPABASE_URL = "https://ngmpbjlfeeltbllkewts.supabase.co"
-$env:SUPABASE_SERVICE_ROLE_KEY = "<from Supabase dashboard -> Project Settings -> API keys>"
+$env:SUPABASE_SERVICE_ROLE_KEY = "<Secret key or legacy service_role key from Project Settings -> API keys>"
 node scripts/cleanup-orphaned-storage.mjs            # report only
 node scripts/cleanup-orphaned-storage.mjs --delete   # delete the orphan folders
 ```
+
+If the Auth Admin API still rejects the key, skip it: run
+`select id from auth.users;` in the SQL editor, save the output to
+`active-users.txt`, and run
+`node scripts/cleanup-orphaned-storage.mjs --users-from active-users.txt`
+(add `--delete` to remove). The script reads the UUIDs out of the file and
+never calls Auth Admin in that mode.
 
 Delete the `SUPABASE_SERVICE_ROLE_KEY` variable from the shell afterwards
 (`Remove-Item Env:SUPABASE_SERVICE_ROLE_KEY`). The script lists Auth users,
