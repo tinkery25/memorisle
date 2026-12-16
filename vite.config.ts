@@ -55,13 +55,13 @@ export default defineConfig(({ isSsrBuild }) => ({
               cleanupOutdatedCaches: true,
               clientsClaim: true,
               skipWaiting: true,
-              // The prerendered landing is also a valid boot document for every
-              // client route. Never intercept /app or /login: those must reach
-              // the Worker so the noindex headers and the correct shell stay
-              // intact.
-              navigateFallback: '/index.html',
-              navigateFallbackDenylist: [/^\/app(?:\/|$)/, /^\/login(?:\/|$)/],
-              globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,webmanifest,woff2}'],
+              // vite-plugin-pwa assumes an SPA and injects a navigation
+              // fallback to index.html unless it is disabled. Navigations must
+              // reach the Worker: it decides whether a URL is a prerendered
+              // public page, the app shell, a 301 or a real 404, and a cached
+              // 200 would hide all of that. Only assets are precached.
+              navigateFallback: null,
+              globPatterns: ['**/*.{js,mjs,css,svg,png,ico,webmanifest,woff2}'],
               runtimeCaching: [
                 {
                   urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
