@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Check, CircleHelp, Gem, RotateCcw, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, CircleHelp, Gem, RotateCcw, Sparkles, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { presentQuiz } from '@/lib/shuffle';
@@ -53,6 +53,7 @@ export default function QuizPage() {
       }
     });
     const celebrate = result.percentage >= 80;
+    const flawless = result.score === result.totalQuestions;
     const orderedZones = [...(island.data?.zones ?? [])].sort((a, b) => a.zoneOrder - b.zoneOrder);
     const completedIndex = orderedZones.findIndex((item) => item.id === zoneId);
     const allMastered =
@@ -77,6 +78,16 @@ export default function QuizPage() {
               <span className="font-display text-7xl">{Math.round(result.percentage)}%</span>
               <span className="pb-3 text-sm text-primary-foreground/70">{result.score} of {result.totalQuestions} correct</span>
             </div>
+            {flawless && (
+              <div
+                data-testid="text-flawless-reward"
+                className="mb-6 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl bg-secondary px-4 py-3 text-secondary-foreground shadow-[0_4px_0_rgba(0,0,0,0.12)]"
+              >
+                <Sparkles className="size-5 shrink-0 text-accent" aria-hidden />
+                <span className="font-display text-2xl leading-none tracking-[-0.02em]">Flawless:</span>
+                <span className="font-mono text-sm font-semibold">+25 XP · 5 gems</span>
+              </div>
+            )}
             {(result.leveledUp || result.streakExtended || bestCombo >= 3 || result.isReview || result.freezeUsed) && (
               <div className="mb-6 flex flex-wrap gap-2">
                 {result.leveledUp && <span className="rounded-full bg-secondary/25 px-3 py-1.5 text-[11px] font-semibold">Level {result.profile.level} reached</span>}

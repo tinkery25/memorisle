@@ -148,7 +148,7 @@ npm run test:functions
 - Energy caps at 5 and refills one point every six hours. The profile and dashboard reads heal the stored value before responding, and an open tab watches its countdown and calls `energy-refill` when it reaches zero, so the number cannot sit at 0 with a finished timer.
 - A first attempt on a zone always costs 1 energy, perfect score included. (A perfect first attempt used to refund the point; migration 012 removes that, which was making energy stay at 5/5 after a 10/10 quiz.) **Reviews and repeat practice cost 0 energy**, because the schedule is trying to build the habit of returning.
 - **Gem refill:** while below 5 energy, the profile page and sidebar offer **Refill to full** for 40 gems. `refill_energy_with_gems()` locks the profile row, refuses when already full, when the learner has fewer than 40 gems, or when the same local day already has an `energy_refill` ledger row, then writes the energy and the negative gem transaction together. The price and the daily cap live on the server; the browser only asks.
-- Every correct answer earns 10 XP; a perfect ten-question quiz earns an additional 25 XP.
+- Every correct answer earns 10 XP; a perfect ten-question quiz earns an additional 25 XP. A flawless result also shows a prominent "Flawless: +25 XP · 5 gems" banner on the result card, calling out the bonus already included in the earned totals.
 - A normal completed quiz earns 1 gem; a perfect quiz earns 5 gems.
 - `level = floor(xp / 100) + 1`.
 - Streak days use the profile's IANA timezone. A quiz on the same local day preserves the streak; the next local calendar day increments it; a longer gap resets to 1.
