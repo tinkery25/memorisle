@@ -1,6 +1,8 @@
+import { useEffect } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { RedPanda } from '@/components/red-panda';
+import { applyAppMeta } from '@/public/meta';
 
 /**
  * The scene is drawn in the same ink-and-paper language as the island art:
@@ -104,6 +106,16 @@ function LostScene() {
 export default function NotFound() {
   const { pathname } = useLocation();
   const shown = pathname.length > 44 ? `${pathname.slice(0, 44)}…` : pathname;
+
+  // A 404 reached through the router keeps the previous page's head otherwise:
+  // wrong title, indexable robots meta. The Worker already sends noindex with
+  // the 404 shell, so this keeps the client in step with it.
+  useEffect(() => {
+    applyAppMeta(
+      'Page not found — Memorisle',
+      'This page has drifted off the map. Head back to Memorisle to keep exploring your notes.',
+    );
+  }, []);
 
   return (
     <div className="relative min-h-[100dvh] overflow-hidden bg-background">
