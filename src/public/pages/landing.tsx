@@ -311,7 +311,7 @@ function EnergyMeter() {
     <div className="mt-8 rounded-[16px] border border-border/80 bg-background p-5">
       <div className="flex items-center justify-between gap-3">
         <span className="font-mono text-[8px] uppercase tracking-[0.14em] text-muted-foreground">Study energy</span>
-        <span className="inline-flex items-center gap-1 font-mono text-[9px] text-primary"><Flame className="size-3" /> 5 / 5</span>
+        <span className="inline-flex items-center gap-1 font-mono text-[9px] text-primary"><Flame className="size-3" /> 4 / 5</span>
       </div>
       <div className="mt-3 flex gap-1.5">
         {Array.from({ length: 5 }).map((_, index) => (
@@ -321,7 +321,7 @@ function EnergyMeter() {
       <div className="mt-4 flex flex-wrap gap-2">
         <span className="rounded-full border border-border/80 px-2.5 py-1 font-mono text-[8px] uppercase tracking-[0.1em] text-muted-foreground">1 back / 6 hours</span>
         <span className="rounded-full border border-border/80 px-2.5 py-1 font-mono text-[8px] uppercase tracking-[0.1em] text-muted-foreground">Reviews cost 0</span>
-        <span className="rounded-full border border-border/80 px-2.5 py-1 font-mono text-[8px] uppercase tracking-[0.1em] text-muted-foreground">Perfect run refunds</span>
+        <span className="rounded-full border border-border/80 px-2.5 py-1 font-mono text-[8px] uppercase tracking-[0.1em] text-muted-foreground">1 per new zone</span>
       </div>
     </div>
   );

@@ -59,6 +59,7 @@ The client also ships a PWA manifest and a Workbox service worker (`vite-plugin-
 - `supabase/migrations/001_initial_schema.sql` — schema, auth trigger, RLS, Storage bucket, Storage policies.
 - `supabase/migrations/002_atomic_quiz_attempts.sql` — `submit_quiz_attempt` RPC.
 - `supabase/migrations/011_perf_indexes.sql` — indexes for the bulk zone/review reads.
+- `supabase/migrations/012_energy_always_costs.sql` — redefines `submit_quiz_attempt` so every first attempt on a zone costs one energy (no perfect-score refund); reviews/repeat attempts stay free.
 - `supabase/functions/_shared/` — CORS, Gemini, auth (token claims), row mappers, quiz validation and pure learning aggregations (`learning.ts`).
 - `scripts/cleanup-orphaned-storage.mjs` — report/delete uploads whose Auth user was deleted outside the app.
 
@@ -145,8 +146,7 @@ npm run test:functions
 ## 6. Gamification rules
 
 - Energy caps at 5 and refills one point every six hours. The profile and dashboard reads heal the stored value before responding, and an open tab watches its countdown and calls `energy-refill` when it reaches zero, so the number cannot sit at 0 with a finished timer.
-- A first attempt on a zone costs 1 energy. **Reviews and repeat practice cost 0 energy**, because the schedule is trying to build the habit of returning.
-- A perfect first attempt refunds its energy point, so a clean new zone is net-free.
+- A first attempt on a zone always costs 1 energy, perfect score included. (A perfect first attempt used to refund the point; migration 012 removes that, which was making energy stay at 5/5 after a 10/10 quiz.) **Reviews and repeat practice cost 0 energy**, because the schedule is trying to build the habit of returning.
 - **Gem refill:** while below 5 energy, the profile page and sidebar offer **Refill to full** for 40 gems. `refill_energy_with_gems()` locks the profile row, refuses when already full, when the learner has fewer than 40 gems, or when the same local day already has an `energy_refill` ledger row, then writes the energy and the negative gem transaction together. The price and the daily cap live on the server; the browser only asks.
 - Every correct answer earns 10 XP; a perfect ten-question quiz earns an additional 25 XP.
 - A normal completed quiz earns 1 gem; a perfect quiz earns 5 gems.
@@ -200,12 +200,13 @@ npm run preview        # serve dist/ on http://localhost:4173
 9. Run `supabase/migrations/009_memorisle_branding.sql` (renames the auth-profile function and the local-date helper; the auth trigger keeps its name because renaming it needs ownership of `auth.users`).
 10. Run `supabase/migrations/010_upload_restrictions.sql` (limits the `documents` bucket to PDF/JPEG/PNG/WebP/HEIC/HEIF and 50 MB).
 11. Run `supabase/migrations/011_perf_indexes.sql` (indexes for the bulk zone/review reads).
-12. Configure **Auth → Providers → Email**; enable **Confirm email** only after SMTP is working. Enable email OTP (length 6) for the passwordless path.
-13. Put `{{ .Token }}` in the **Magic Link** email template (see `supabase/templates/magic-link.html`).
-14. Configure **Auth → Emails → SMTP** before inviting users outside the Supabase project. Do not use Microsoft 365 SMTP: GoTrue's Magic Link message is rejected by Exchange Online (`504` / `502 5.3.3`). Use a transactional provider.
-15. Keep the Site URL / redirect URLs pointed at the deployed origin for fallback links and confirmation emails.
-16. Set `GEMINI_API_KEY` and `APP_ORIGIN` as Edge Function secrets.
-17. Deploy all top-level directories under `supabase/functions/`.
+12. Run `supabase/migrations/012_energy_always_costs.sql` (every first attempt costs one energy, even a perfect score).
+13. Configure **Auth → Providers → Email**; enable **Confirm email** only after SMTP is working. Enable email OTP (length 6) for the passwordless path.
+14. Put `{{ .Token }}` in the **Magic Link** email template (see `supabase/templates/magic-link.html`).
+15. Configure **Auth → Emails → SMTP** before inviting users outside the Supabase project. Do not use Microsoft 365 SMTP: GoTrue's Magic Link message is rejected by Exchange Online (`504` / `502 5.3.3`). Use a transactional provider.
+16. Keep the Site URL / redirect URLs pointed at the deployed origin for fallback links and confirmation emails.
+17. Set `GEMINI_API_KEY` and `APP_ORIGIN` as Edge Function secrets.
+18. Deploy all top-level directories under `supabase/functions/`.
 
 ## 9. Security and operations
 

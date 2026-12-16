@@ -98,7 +98,7 @@ export default function QuizPage() {
             </div>
           </div>
           <p className="mt-4 text-xs text-muted-foreground">
-            {result.isReview ? 'This was a review, so it cost no energy.' : result.energyUsed === 0 ? 'A perfect run - your energy point was refunded.' : 'One energy point used.'}
+            {result.isReview ? 'This was a review, so it cost no energy.' : 'One energy point used.'}
           </p>
 
           {review.length > 0 && (
