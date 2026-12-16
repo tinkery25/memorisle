@@ -22,7 +22,22 @@ import {
 } from 'react-router-dom';
 import { AuthProvider, useAuth } from '@/lib/auth';
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      // Every screen asking for the dashboard, profile, reviews or an island
+      // shares one cache entry. Within a minute of the first load, switching
+      // pages or coming back to the tab reuses it instead of calling the
+      // backend; mutations invalidate the keys they actually change.
+      staleTime: 60_000,
+      gcTime: 30 * 60_000,
+      refetchOnWindowFocus: false,
+      retry: 1,
+      retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 8000),
+    },
+    mutations: { retry: 0 },
+  },
+});
 const Dashboard = lazy(() => import('@/pages/dashboard'));
 const IslandDetailPage = lazy(() => import('@/pages/island-detail'));
 const UploadPage = lazy(() => import('@/pages/upload'));

@@ -1,6 +1,7 @@
 import { ArrowRight, ArrowUpRight, Compass, Sparkles } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { BrandMark } from '@/components/brand';
 import { usePageMeta } from './meta';
 import { SITE_NAME, type PublicPath } from './site';
 
@@ -13,14 +14,12 @@ const sectionLinks = [
 
 function Brand() {
   return (
-    <Link to="/" className="group flex items-center gap-2.5" aria-label="Memorisle home">
-      <img
-        src="/logo-mark.png"
-        alt=""
-        aria-hidden
-        className="size-9 rounded-[10px] object-cover shadow-[0_1px_0_rgba(34,47,42,.18)] transition-transform group-hover:-rotate-3"
+    <Link to="/" className="group inline-flex items-center" aria-label="Memorisle home">
+      <BrandMark
+        size="md"
+        className="gap-2.5 transition-transform group-hover:-rotate-2"
+        markClassName="shadow-[0_1px_0_rgba(34,47,42,.18)]"
       />
-      <span className="text-[15px] font-semibold tracking-[-0.03em]">Memorisle</span>
     </Link>
   );
 }

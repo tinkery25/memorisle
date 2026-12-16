@@ -299,6 +299,7 @@ export default function UploadPage() {
             <input
               id="island-title"
               data-testid="input-island-title"
+              data-text-size
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               placeholder="e.g. Cellular respiration"

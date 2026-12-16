@@ -24,13 +24,18 @@ Deno.serve(async (request) => {
       if (error) throw error;
       return jsonResponse(islandFromRow(data, await getIslandStats(client, islandId)));
     }
-    const { data, error } = await client.from("islands").select("*").eq("id", islandId).eq("user_id", user.id).single();
-    if (error) throw error;
-    const profile = await ensureProfile(client, user);
+    // The island, its zones and the profile timezone do not depend on each
+    // other; fetch them together, then one schedule lookup for the whole island.
+    const [islandResult, zonesResult, profile] = await Promise.all([
+      client.from("islands").select("*").eq("id", islandId).eq("user_id", user.id).single(),
+      client.from("zones").select("*").eq("island_id", islandId).order("zone_order"),
+      ensureProfile(client, user),
+    ]);
+    if (islandResult.error) throw islandResult.error;
+    if (zonesResult.error) throw zonesResult.error;
+    const zones = zonesResult.data ?? [];
     const today = localDateString(new Date(), String(profile.timezone ?? "UTC"));
-    const { data: zones, error: zoneError } = await client.from("zones").select("*").eq("island_id", islandId).order("zone_order");
-    if (zoneError) throw zoneError;
-    const zoneIds = (zones ?? []).map((zone) => zone.id);
+    const zoneIds = zones.map((zone) => zone.id);
     const { data: schedules, error: scheduleError } = zoneIds.length
       ? await client.from("review_schedule").select("zone_id,next_review_date").in("zone_id", zoneIds)
       : { data: [], error: null };
@@ -38,11 +43,19 @@ Deno.serve(async (request) => {
     const dueByZone = new Map<string, boolean>(
       (schedules ?? []).map((row) => [String(row.zone_id), String(row.next_review_date) <= today] as const),
     );
-    const zonesWithDue = (zones ?? []).map((zone) => ({
-      ...zone,
-      review_due: dueByZone.get(String(zone.id)) ?? false,
-    }));
-    return jsonResponse({ ...islandFromRow(data, await getIslandStats(client, islandId)), zones: zonesWithDue.map(zoneFromRow) });
+    const nextReviewDue = (schedules ?? []).reduce<string | null>((earliest, row) => {
+      const date = String(row.next_review_date);
+      return earliest === null || date < earliest ? date : earliest;
+    }, null);
+    const stats = {
+      totalZones: zones.length,
+      masteredZones: zones.filter((zone) => zone.status === "mastered").length,
+      nextReviewDue,
+    };
+    return jsonResponse({
+      ...islandFromRow(islandResult.data, stats),
+      zones: zones.map((zone) => zoneFromRow({ ...zone, review_due: dueByZone.get(String(zone.id)) ?? false })),
+    });
   } catch (error) {
     return errorResponse(error, error instanceof Error && error.message.includes("Authentication") ? 401 : 500);
   }

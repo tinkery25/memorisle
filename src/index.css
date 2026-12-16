@@ -276,6 +276,22 @@
   }
 }
 
+/*
+ * iOS Safari zooms the whole page when a focused field has a font smaller
+ * than 16px, and it keeps that zoom after an in-app navigation, so every
+ * screen after the login form looked cropped on the right. Keep mobile fields
+ * at 16px. Fields that are deliberately larger carry data-text-size.
+ * (Unlayered on purpose: it then wins over the Tailwind text-* utilities
+ * without needing !important.)
+ */
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([data-text-size]),
+  textarea:not([data-text-size]),
+  select:not([data-text-size]) {
+    font-size: 16px;
+  }
+}
+
 @layer utilities {
   .font-display { font-family: var(--app-font-serif); }
   .font-mono { font-family: var(--app-font-mono); }

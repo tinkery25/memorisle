@@ -16,10 +16,42 @@ export async function requireAuth(request: Request): Promise<AuthContext> {
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   if (!supabaseUrl || !anonKey) throw new Error("Supabase environment is not configured");
 
+  const token = authorization.slice(7);
   const client = createClient(supabaseUrl, anonKey, {
     global: { headers: { Authorization: authorization } },
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
-  const { data, error } = await client.auth.getUser(authorization.slice(7));
+
+  // `getClaims` checks exp and verifies an asymmetric JWT locally against the
+  // project's JWKS, so the usual request skips the round trip to GoTrue that
+  // `getUser` makes every time. Symmetric projects fall back to the auth
+  // server inside getClaims. Only the few fields the functions use are built
+  // into the user object.
+  let claims: Record<string, unknown> | undefined;
+  let claimsError: unknown;
+  try {
+    if (typeof client.auth.getClaims === "function") {
+      const { data, error } = await client.auth.getClaims(token);
+      claims = data?.claims as Record<string, unknown> | undefined;
+      claimsError = error;
+    } else {
+      claimsError = new Error("getClaims is unavailable");
+    }
+  } catch (error) {
+    claimsError = error;
+  }
+  if (!claimsError && claims && typeof claims.sub === "string" && claims.sub) {
+    const user = {
+      id: claims.sub,
+      email: typeof claims.email === "string" ? claims.email : undefined,
+      user_metadata: claims.user_metadata && typeof claims.user_metadata === "object"
+        ? claims.user_metadata
+        : {},
+    } as User;
+    return { client, user };
+  }
+
+  const { data, error } = await client.auth.getUser(token);
   if (error || !data.user) throw new Error("Authentication is required");
   return { client, user: data.user };
 }
@@ -131,8 +163,18 @@ export async function jsonBody(request: Request) {
 }
 
 export async function ensureProfile(client: SupabaseClient, user: User) {
-  // DO NOTHING on conflict: the client holds no UPDATE privilege on identity
-  // columns, so it cannot move a row to another user.
+  // The auth trigger creates both rows on signup, so nearly every call is a
+  // returning learner: one read instead of two upserts plus a select. A
+  // missing row takes the create path below, still with DO NOTHING on
+  // conflict (the client holds no UPDATE privilege on identity columns).
+  const { data: existing, error: readError } = await client
+    .from("user_profiles")
+    .select("*")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (readError) throw readError;
+  if (existing) return existing;
+
   const { error: userError } = await client.from("users").upsert({
     id: user.id,
     email: user.email ?? `${user.id}@memorisle.local`,
@@ -293,13 +335,16 @@ export async function getIslandStats(client: SupabaseClient, islandId: string) {
     .eq("island_id", islandId);
   if (error) throw error;
   const rows = zones ?? [];
-  const { data: schedules, error: scheduleError } = await client
-    .from("review_schedule")
-    .select("next_review_date")
-    .in("zone_id", rows.map((row) => row.id))
-    .order("next_review_date", { ascending: true })
-    .limit(1);
-  if (scheduleError && rows.length) throw scheduleError;
+  const ids = rows.map((row) => row.id);
+  const { data: schedules, error: scheduleError } = ids.length
+    ? await client
+      .from("review_schedule")
+      .select("next_review_date")
+      .in("zone_id", ids)
+      .order("next_review_date", { ascending: true })
+      .limit(1)
+    : { data: [], error: null };
+  if (scheduleError) throw scheduleError;
   return {
     totalZones: rows.length,
     masteredZones: rows.filter((row) => row.status === "mastered").length,

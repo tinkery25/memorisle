@@ -1,6 +1,7 @@
 import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowRight, Compass, Flame, RotateCcw, Snowflake } from 'lucide-react';
 import type { UserProfile } from '@/lib/types';
+import { BrandMark } from '@/components/brand';
 import { firstNameFor, greetingFor } from '@/lib/names';
 
 /**
@@ -41,10 +42,7 @@ export function SessionWelcome({
     >
       <div className="flex min-h-full flex-col px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))] sm:px-10">
       <div className="flex shrink-0 items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <img src="/logo-mark.png" alt="" aria-hidden className="size-7 rounded-[7px] object-cover" />
-          <span className="text-[12px] font-semibold tracking-[-0.02em]">Memorisle</span>
-        </div>
+        <BrandMark size="xs" />
         <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Today · {day}</span>
       </div>
 

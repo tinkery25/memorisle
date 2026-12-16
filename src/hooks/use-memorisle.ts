@@ -91,9 +91,12 @@ export function useCreateQuizAttempt() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ data }: { data: QuizAttemptInput }) => createQuizAttempt(data),
-    onSuccess: () => {
+    onSuccess: (result) => {
+      // The attempt response already carries the updated profile, so put it in
+      // the cache rather than asking for it again while the learner reads their
+      // score. The rest are marked stale and refetched when next opened.
+      queryClient.setQueryData(getGetProfileQueryKey(), result.profile);
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      void queryClient.invalidateQueries({ queryKey: ["profile"] });
       void queryClient.invalidateQueries({ queryKey: ["island"] });
       void queryClient.invalidateQueries({ queryKey: ["zone"] });
       void queryClient.invalidateQueries({ queryKey: ["reviews"] });

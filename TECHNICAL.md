@@ -22,19 +22,28 @@ Supabase Postgres + RLS / private Storage
 
 There is deliberately no Express API, local PostgreSQL path, Drizzle ORM, OpenAPI contract, or deterministic demo user. If Supabase is not configured, the browser shows the setup/auth path instead of silently using fake data.
 
-The client also ships a PWA manifest and a Workbox service worker (`vite-plugin-pwa`). Only static assets and web fonts are precached; Supabase and Gemini traffic is always live.
+The client also ships a PWA manifest and a Workbox service worker (`vite-plugin-pwa`). Only static assets and web fonts are precached; every navigation and all Supabase/Gemini traffic go to the network so the Worker can answer with the right HTML and status code.
+
+### Request budget and caching
+
+- TanStack Query owns one in-memory cache (`staleTime` 60 s, `gcTime` 30 min, `refetchOnWindowFocus: false`). Switching screens or returning to a browser tab reuses cached dashboard/profile/review data instead of calling an Edge Function again; mutations invalidate only the keys they change, and a quiz attempt writes the returned profile straight into the cache.
+- `AuthProvider` clears that cache only when the signed-in account actually changes (or signs out). Supabase re-emits `SIGNED_IN` every time a hidden tab becomes visible and `TOKEN_REFRESHED` on token rotation; those events used to clear the cache and made every app/tab switch look like a refresh.
+- Edge Functions verify the access token with `getClaims()`: asymmetric project JWTs are checked locally against the project's JWKS, skipping the per-request round trip to GoTrue that `getUser()` makes. Symmetric projects still fall back to GoTrue inside `getClaims()`.
+- Dashboard, islands and island-detail fetch islands/zones/review dates in bulk and fold them with `supabase/functions/_shared/learning.ts` instead of two queries per island. `reviews-due` uses one embedded schedule→zone→island read. `ensureProfile` reads the trigger-created row first and only upserts when it is missing.
 
 ## 2. Source map
 
 - `src/lib/supabase.ts` — browser client built from the two `VITE_*` values; `null` when unconfigured.
-- `src/lib/auth.tsx` — auth session, email/password sign-in and sign-up, 6-digit email-code login (`signInWithOtp` + `verifyOtp({ type: 'email' })`), logout, query reset.
+- `src/lib/auth.tsx` — auth session, email/password sign-in and sign-up, 6-digit email-code login (`signInWithOtp` + `verifyOtp({ type: 'email' })`), logout. Clears the query cache only when the signed-in account changes; visibility-triggered `SIGNED_IN` and `TOKEN_REFRESHED` events leave cached data alone.
+- `src/components/brand.tsx` — the approved lockup: panda tile (`/logo-mark.png`) plus the swash wordmark with flag and swoosh (`/wordmark.png` on light surfaces, `/wordmark-light.png` on the dark login/sidebar panels). Used by the public header/footer, app shell, login, session welcome and 404.
+- `src/App.tsx` — public/app routes, catch-all 404 and the shared TanStack Query client defaults (`staleTime` 60 s, `gcTime` 30 min, no refetch on window focus).
 - `src/lib/api.ts` — typed Edge Function wrappers.
 - `src/hooks/use-memorisle.ts` — TanStack Query queries/mutations and cache invalidation.
 - `src/pages/` - login, dashboard, upload, review, reviews list, island detail, quiz, profile, 404.
 - `src/public/` - the public site: `site.ts` (titles, descriptions, FAQ/HowTo copy, JSON-LD), `meta.ts` (client head updates), `public-layout.tsx`, and the landing/about/privacy/terms pages. `scripts/prerender.mjs` renders them to static HTML at build time.
 - `worker/index.js` - Cloudflare Worker entry. Static assets are served first; the Worker returns `app-shell.html` for `/app*` and `/login`, `301`s old root routes under `/app`, and answers unknown paths with the app shell and a real `404` status.
 - `src/components/memorisle-shell.tsx` — navigation shell, progress bar, stat chips. Mobile bar uses text tabs (Today / New / You) with stable `link-mobile-*` test ids and full names for assistive tech.
-- `src/index.css` — Field Atlas design tokens (warm paper, ink, deep green, rust), serif/mono/sans stack, hairline utilities (`.field-label`, `.paper-slip`), the secondary button press/sweep feedback (`.btn-forge`), the entry sequence keyframes (`forge-pencil`, `forge-lock`, `forge-stamp`, `forge-check`, `forge-rays`), and the panda walk/dance keyframes (`panda-walk-bob`, `panda-step`, `panda-dance`, `panda-arm-*`, `panda-tail-wag`).
+- `src/index.css` — Field Atlas design tokens (warm paper, ink, deep green, rust), serif/mono/sans stack, hairline utilities (`.field-label`, `.paper-slip`), the mobile form-field rule that keeps inputs at 16px so iOS Safari never zooms the page, the secondary button press/sweep feedback (`.btn-forge`), the entry sequence keyframes (`forge-pencil`, `forge-lock`, `forge-stamp`, `forge-check`, `forge-rays`), and the panda walk/dance keyframes (`panda-walk-bob`, `panda-step`, `panda-dance`, `panda-arm-*`, `panda-tail-wag`).
 - `src/components/forge-action-button.tsx` — the shared processing button. Idle is the normal pill; while a request runs it becomes an ink track with a pencil drawing the route toward a marker; the check then stamps the page with a short ray burst. Sign-in and code entry use the `entry` marker (`idle → working → unlocking → done`, padlock opening); upload, review, onboarding, profile save, freeze purchase, account deletion and quiz submission use the `route` marker. `useForgePhase()` holds the stamp briefly for mutation-driven buttons; `prefers-reduced-motion` keeps the phase copy but drops the animation.
 - `src/lib/island-theme.ts` — island palettes, deterministic theme assignment, star maths.
 - `src/components/island-art.tsx` — inline SVG islands (7 themes), rope bridge, star row.
@@ -49,7 +58,9 @@ The client also ships a PWA manifest and a Workbox service worker (`vite-plugin-
 - `vite.config.ts` — React, Tailwind 4, PWA/Workbox, chunk splitting.
 - `supabase/migrations/001_initial_schema.sql` — schema, auth trigger, RLS, Storage bucket, Storage policies.
 - `supabase/migrations/002_atomic_quiz_attempts.sql` — `submit_quiz_attempt` RPC.
-- `supabase/functions/_shared/` — CORS, Gemini, auth, row mappers, quiz validation.
+- `supabase/migrations/011_perf_indexes.sql` — indexes for the bulk zone/review reads.
+- `supabase/functions/_shared/` — CORS, Gemini, auth (token claims), row mappers, quiz validation and pure learning aggregations (`learning.ts`).
+- `scripts/cleanup-orphaned-storage.mjs` — report/delete uploads whose Auth user was deleted outside the app.
 
 ## 3. Data model
 
@@ -173,8 +184,8 @@ npm run preview        # serve dist/ on http://localhost:4173
 
 - Output: `dist/`
 - Runtime values: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
-- SPA fallback: all paths to `index.html`
-- PWA: `dist/manifest.webmanifest`, `dist/sw.js`, `dist/registerSW.js`
+- Public HTML: `/`, `/about`, `/privacy`, `/terms` are prerendered; `/app*` and `/login` get the empty app shell from `worker/index.js`; unknown paths get the shell with a real 404
+- PWA: `dist/manifest.webmanifest`, `dist/sw.js`, `dist/registerSW.js` (assets precached, navigations always network)
 
 ### Supabase
 
@@ -188,17 +199,18 @@ npm run preview        # serve dist/ on http://localhost:4173
 8. Run `supabase/migrations/008_reviews_and_energy_refill.sql` (once-per-day gem energy refill and its ledger index).
 9. Run `supabase/migrations/009_memorisle_branding.sql` (renames the auth-profile function and the local-date helper; the auth trigger keeps its name because renaming it needs ownership of `auth.users`).
 10. Run `supabase/migrations/010_upload_restrictions.sql` (limits the `documents` bucket to PDF/JPEG/PNG/WebP/HEIC/HEIF and 50 MB).
-10. Configure **Auth → Providers → Email**; enable **Confirm email** only after SMTP is working. Enable email OTP (length 6) for the passwordless path.
-11. Put `{{ .Token }}` in the **Magic Link** email template (see `supabase/templates/magic-link.html`).
-12. Configure **Auth → Emails → SMTP** before inviting users outside the Supabase project. Do not use Microsoft 365 SMTP: GoTrue's Magic Link message is rejected by Exchange Online (`504` / `502 5.3.3`). Use a transactional provider.
-13. Keep the Site URL / redirect URLs pointed at the deployed origin for fallback links and confirmation emails.
-14. Set `GEMINI_API_KEY` and `APP_ORIGIN` as Edge Function secrets.
-15. Deploy all top-level directories under `supabase/functions/`.
+11. Run `supabase/migrations/011_perf_indexes.sql` (indexes for the bulk zone/review reads).
+12. Configure **Auth → Providers → Email**; enable **Confirm email** only after SMTP is working. Enable email OTP (length 6) for the passwordless path.
+13. Put `{{ .Token }}` in the **Magic Link** email template (see `supabase/templates/magic-link.html`).
+14. Configure **Auth → Emails → SMTP** before inviting users outside the Supabase project. Do not use Microsoft 365 SMTP: GoTrue's Magic Link message is rejected by Exchange Online (`504` / `502 5.3.3`). Use a transactional provider.
+15. Keep the Site URL / redirect URLs pointed at the deployed origin for fallback links and confirmation emails.
+16. Set `GEMINI_API_KEY` and `APP_ORIGIN` as Edge Function secrets.
+17. Deploy all top-level directories under `supabase/functions/`.
 
 ## 9. Security and operations
 
 - Auth has two browser-side paths. **Password:** `signUp({ email, password })` then `signInWithPassword`. If the project requires confirmation, `signUp` returns no session and the UI moves to a "confirm your email" step. **Code:** `signInWithOtp` emails a 6-digit token (the Magic Link template must include `{{ .Token }}`), then `verifyOtp({ type: 'email' })` creates the session in the requesting tab and also marks the address confirmed. The **Sign in** tab sets `shouldCreateUser: false`; **Create account** sets it to `true`. Session state comes from `onAuthStateChange`.
-- Account deletion runs through the `delete-account` Edge Function. It uses the service role to page through and remove the caller's Storage objects, then calls `delete_account_for(uid)` (SECURITY DEFINER, executable only by `service_role`, scoped to the authenticated caller). The RPC deletes the `public.users` row, cascading to profiles, islands, zones, quizzes, attempts, reviews and gem transactions, then deletes the `auth.users` row. The browser calling `delete_account()` is revoked.
+- Account deletion runs through the `delete-account` Edge Function. It uses the service role to page through and remove the caller's Storage objects, then calls `delete_account_for(uid)` (SECURITY DEFINER, executable only by `service_role`, scoped to the authenticated caller). The RPC deletes the `public.users` row, cascading to profiles, islands, zones, quizzes, attempts, reviews and gem transactions, then deletes the `auth.users` row. The browser calling `delete_account()` is revoked. Accounts deleted from the Supabase dashboard or Admin API bypass the function; `scripts/cleanup-orphaned-storage.mjs` reports and removes those leftover `documents/<user-id>/` folders (dry run by default, `--delete` to remove).
 - Every function returns JSON through `jsonResponse()` (`_shared/cors.ts`), which adds the CORS headers to the actual response. A bare `Response.json()` works from curl but fails in the browser with “Failed to send a request to the Edge Function”.
 - Email delivery is the fragile part, not the credentials. Supabase's built-in mailer only reaches project team members, and Microsoft 365 rejects the Magic Link template. Password sign-in avoids that template when **Confirm email** is off.
 - Never log auth tokens, cookies, document contents, or binary uploads.
@@ -212,13 +224,20 @@ npm run preview        # serve dist/ on http://localhost:4173
 
 ```powershell
 npm run typecheck
-npm run test:functions   # 11 deterministic quiz-validation tests
+npm run test:functions   # 14 deterministic function tests (quiz validation + dashboard aggregation)
 npm run test:e2e         # Playwright smoke tests (install browsers first)
 ```
 
 Install the browser once with `npx playwright install chromium`.
 
 Vite splits stable dependency groups into React/router, TanStack Query, Framer Motion, and icon chunks. Route pages are lazy-loaded so login and dashboard do not eagerly download upload, review, quiz, island, and profile screens.
+
+Scalability notes:
+
+- A learner's dashboard load makes one profile read, seven parallel reads, one bulk zone read and one bulk schedule read (about ten queries), regardless of how many islands they own; it used to add two queries per island. Island list and island detail fold the same rows in memory.
+- Moving away from a tab and coming back makes no requests: the query cache is kept, focus refetching is off, and Supabase's visibility `SIGNED_IN` event no longer clears the cache.
+- Asymmetric JWTs are verified locally in the Edge Function instead of calling GoTrue's `getUser` per request, which matters most when hundreds of users open the app together.
+- `011_perf_indexes.sql` supplies the `zone_id` and ordered-`islands` indexes those bulk reads need. Deploy the Edge Functions after pulling because these are server-side changes.
 
 Performance targets:
 

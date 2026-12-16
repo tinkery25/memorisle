@@ -7,6 +7,8 @@ test('the public landing page explains the product and hosts a sample quiz', asy
   await expect(page).toHaveTitle(/study islands/i);
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://memorisle.com/');
   await expect(page.getByTestId('link-hero-start')).toBeVisible();
+  // The swash wordmark sits beside the panda tile in the header.
+  await expect(page.locator('header img[src="/wordmark.png"]')).toBeVisible();
 
   const quiz = page.getByTestId('sample-quiz');
   await expect(quiz).toBeVisible();
@@ -47,6 +49,17 @@ test('login screen renders the Memorisle entry point', async ({ page }) => {
   await expect(page.getByTestId('input-login-password')).toBeVisible();
   await expect(page.getByTestId('button-login')).toBeVisible();
   await expect(page.getByTestId('button-use-code')).toBeVisible();
+  // The approved wordmark replaces the plain text beside the panda tile.
+  await expect(page.locator('img[src="/wordmark.png"]:visible, img[src="/wordmark-light.png"]:visible').first()).toBeVisible();
+
+  // iPhone Safari zooms the whole page when a focused field is under 16px and
+  // keeps that zoom after navigating into the app, so phone fields stay >= 16px.
+  if ((page.viewportSize()?.width ?? 1280) <= 767) {
+    for (const id of ['input-login-email', 'input-login-password']) {
+      const fontSize = await page.getByTestId(id).evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
+      expect(fontSize).toBeGreaterThanOrEqual(16);
+    }
+  }
 });
 
 test('the email-code path moves to a six-digit code step', async ({ page }) => {
@@ -73,6 +86,8 @@ test('an unknown route lands on the lost-panda 404 and can go back home', async 
   await expect(page.getByText('/this-island-does-not-exist')).toBeVisible();
   await expect(page.getByTestId('link-not-found-home')).toBeVisible();
   await expect(page.getByTestId('link-not-found-app')).toBeVisible();
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+  await expect(page.locator('header img[src="/wordmark.png"]')).toBeVisible();
 
   await page.getByTestId('link-not-found-home').click();
   await expect(page).toHaveURL(/\/$/);

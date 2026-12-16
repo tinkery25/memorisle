@@ -2,6 +2,7 @@ import { BookOpen, Gem, Home, LogOut, Plus, UserRound, Flame } from 'lucide-reac
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import type { ReactNode } from 'react';
+import { BrandMark, type BrandTone } from '@/components/brand';
 import { useGetProfile, useRefillEnergy, useRefillEnergyWithGems } from '@/hooks/use-memorisle';
 import { usePinnedBottomBar } from '@/hooks/use-pinned-bottom-bar';
 import { applyAppMeta } from '@/public/meta';
@@ -11,18 +12,8 @@ import { ENERGY_MAX, ENERGY_REFILL_COST, energyRefillState } from '@/lib/energy'
 import { useAuth } from '@/lib/auth';
 import { errorMessage } from '@/components/states';
 
-export function MemorisleMark() {
-  return (
-    <div className="flex items-center gap-2.5">
-      <img
-        src="/logo-mark.png"
-        alt=""
-        aria-hidden
-        className="size-8 shrink-0 rounded-[9px] object-cover"
-      />
-      <span className="text-[13px] font-semibold tracking-[-0.02em]">Memorisle</span>
-    </div>
-  );
+export function MemorisleMark({ tone = 'dark' }: { tone?: BrandTone }) {
+  return <BrandMark size="sm" tone={tone} />;
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -81,7 +72,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="min-h-[100dvh] bg-background">
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-[248px] flex-col justify-between bg-sidebar px-6 py-7 text-sidebar-foreground md:flex">
         <div>
-          <div className="mb-16 px-1 text-sidebar-foreground"><MemorisleMark /></div>
+          <div className="mb-16 px-1 text-sidebar-foreground"><MemorisleMark tone="light" /></div>
           <nav className="space-y-2" aria-label="Primary navigation">
             {links.map(({ href, name, icon: Icon }) => (
               <Link

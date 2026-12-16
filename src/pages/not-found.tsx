@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
+import { BrandMark } from '@/components/brand';
 import { RedPanda } from '@/components/red-panda';
 import { applyAppMeta } from '@/public/meta';
 
@@ -123,9 +124,8 @@ export default function NotFound() {
 
       <div className="relative mx-auto flex min-h-[100dvh] w-full max-w-[1180px] flex-col px-6 py-6 sm:px-10 sm:py-8">
         <header className="flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2.5" aria-label="Memorisle home">
-            <img src="/logo-mark.png" alt="" aria-hidden className="size-8 rounded-[9px] object-cover" />
-            <span className="text-[13px] font-semibold tracking-[-0.02em]">Memorisle</span>
+          <Link to="/" className="inline-flex items-center" aria-label="Memorisle home">
+            <BrandMark size="sm" />
           </Link>
           <span className="field-label">Page 404</span>
         </header>

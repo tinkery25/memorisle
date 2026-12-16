@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase, supabaseEnabled } from './supabase';
@@ -27,6 +27,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
+  const cacheOwner = useRef<string | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(supabaseEnabled);
 
@@ -41,6 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     void client.auth.getSession().then(({ data }) => {
       if (mounted) {
+        cacheOwner.current = data.session?.user?.id ?? null;
         setSession(data.session);
         setLoading(false);
       }
@@ -49,7 +51,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data: authState } = client.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
       setLoading(false);
-      queryClient.clear();
+      // Supabase emits SIGNED_IN every time a hidden tab becomes visible again
+      // and TOKEN_REFRESHED when it rotates the token. Clearing the query cache
+      // for those made every app or tab switch look like a refresh and sent
+      // every screen back to the backend. Only a different account, or signing
+      // out, should drop cached data.
+      const nextOwner = nextSession?.user?.id ?? null;
+      if (nextOwner !== cacheOwner.current) {
+        cacheOwner.current = nextOwner;
+        queryClient.clear();
+      }
     });
 
     return () => {

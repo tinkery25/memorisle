@@ -4,15 +4,17 @@ import { ensureProfile, errorResponse, hasRefilledEnergyToday, localDateString, 
 async function withHeatmap(client: Parameters<typeof ensureProfile>[0], userId: string, profileRow: Record<string, unknown>) {
   const since = new Date();
   since.setUTCDate(since.getUTCDate() - 364);
-  const { data: attempts, error } = await client.from("quiz_attempts")
-    .select("completed_at,duration_seconds")
-    .eq("user_id", userId)
-    .gte("completed_at", since.toISOString());
-  if (error) throw error;
   const timezone = String(profileRow.timezone ?? "UTC");
-  const refilledToday = await hasRefilledEnergyToday(client, userId, timezone);
+  const [attemptsResult, refilledToday] = await Promise.all([
+    client.from("quiz_attempts")
+      .select("completed_at,duration_seconds")
+      .eq("user_id", userId)
+      .gte("completed_at", since.toISOString()),
+    hasRefilledEnergyToday(client, userId, timezone),
+  ]);
+  if (attemptsResult.error) throw attemptsResult.error;
   const values = new Map<string, number>();
-  for (const attempt of attempts ?? []) {
+  for (const attempt of attemptsResult.data ?? []) {
     const date = localDateString(new Date(String(attempt.completed_at)), timezone);
     values.set(date, (values.get(date) ?? 0) + Math.max(1, Math.round(Number(attempt.duration_seconds ?? 0) / 60)));
   }

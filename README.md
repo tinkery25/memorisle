@@ -80,8 +80,9 @@ npm install
    - `supabase/migrations/008_reviews_and_energy_refill.sql`
    - `supabase/migrations/009_memorisle_branding.sql`
    - `supabase/migrations/010_upload_restrictions.sql`
+   - `supabase/migrations/011_perf_indexes.sql`
 
-   This creates the tables, RLS policies, the auth-profile trigger, the private `documents` storage bucket, the atomic quiz-attempt function and the `delete_account()` RPC. **003 is required on newer Supabase projects**: it grants the `authenticated` role table privileges. Without it every page fails with `permission denied for table …` even though the RLS policies look correct. **004's browser-callable RPC is superseded by 007**: the profile page now deletes accounts through the `delete-account` function so Storage is cleaned up too. **005 adds the daily loop**: the `study_days` and `daily_quests` tables, streak-freeze purchases, the local-date helper, and the updated `submit_quiz_attempt` that makes reviews free of energy, refunds energy on a perfect first run, and advances daily quests. **006 adds `display_name`**, which powers the onboarding "What should we call you?" question and the initials in the avatar. **007 is required before deploying the current functions**: it adds per-user AI quotas, moves progression writes behind definer RPCs, strips the quiz answer key from client reads, and narrows the table grants created by 003. **008 adds the gem energy refill**: `refill_energy_with_gems()` is the only writer that can spend gems for energy, and it enforces the 40-gem price and the once-per-local-day cap. **009 renames the internal identifiers that still carried the old app name** (`handle_new_memorisle_user`, `memorisle_local_date`) without touching data; the auth trigger keeps its original name because renaming it requires ownership of `auth.users`, which the SQL editor role does not have. **010 restricts the private `documents` bucket** to PDF, JPEG, PNG, WebP, HEIC and HEIF with a 50 MB cap, matching the upload page's magic-byte checks.
+   This creates the tables, RLS policies, the auth-profile trigger, the private `documents` storage bucket, the atomic quiz-attempt function and the `delete_account()` RPC. **003 is required on newer Supabase projects**: it grants the `authenticated` role table privileges. Without it every page fails with `permission denied for table …` even though the RLS policies look correct. **004's browser-callable RPC is superseded by 007**: the profile page now deletes accounts through the `delete-account` function so Storage is cleaned up too. **005 adds the daily loop**: the `study_days` and `daily_quests` tables, streak-freeze purchases, the local-date helper, and the updated `submit_quiz_attempt` that makes reviews free of energy, refunds energy on a perfect first run, and advances daily quests. **006 adds `display_name`**, which powers the onboarding "What should we call you?" question and the initials in the avatar. **007 is required before deploying the current functions**: it adds per-user AI quotas, moves progression writes behind definer RPCs, strips the quiz answer key from client reads, and narrows the table grants created by 003. **008 adds the gem energy refill**: `refill_energy_with_gems()` is the only writer that can spend gems for energy, and it enforces the 40-gem price and the once-per-local-day cap. **009 renames the internal identifiers that still carried the old app name** (`handle_new_memorisle_user`, `memorisle_local_date`) without touching data; the auth trigger keeps its original name because renaming it requires ownership of `auth.users`, which the SQL editor role does not have. **010 restricts the private `documents` bucket** to PDF, JPEG, PNG, WebP, HEIC and HEIF with a 50 MB cap, matching the upload page's magic-byte checks. **011 adds indexes** for the bulk zone/review lookups used by the dashboard and island functions (performance only; safe to re-run).
 
 ### 3. Configure email/password sign-in
 
@@ -266,7 +267,7 @@ Everything is inline SVG (`src/components/island-art.tsx`), so there are no imag
 | `npm run build` | Typecheck, then production build into `dist/` with manifest + service worker |
 | `npm run preview` | Serve `dist/` on port 4173 |
 | `npm run typecheck` | `tsc --noEmit` |
-| `npm run test:functions` | 11 deterministic quiz-validation tests (Node test runner) |
+| `npm run test:functions` | 14 deterministic function tests: quiz validation, dashboard aggregation (Node test runner) |
 | `npm run test:unit` | Answer-shuffle tests (same question, correct option moves on retry) |
 | `npm run test:e2e` | Playwright smoke tests (`npx playwright install chromium` once) |
 
@@ -279,11 +280,13 @@ Memorisle/
 ├─ public/                     # PWA icons, favicon, robots.txt, llms.txt, _headers
 ├─ scripts/
 │  ├─ prerender.mjs            # static HTML for /, /about, /privacy, /terms + sitemap
-│  └─ noindex.mjs              # dev-only NOINDEX=1 build switch
+│  ├─ noindex.mjs              # dev-only NOINDEX=1 build switch
+│  └─ cleanup-orphaned-storage.mjs  # removes uploads of accounts deleted outside the app
 ├─ src/
 │  ├─ public/                  # landing, about, privacy, terms, metadata, SSR entry
 │  ├─ pages/                   # login, dashboard, upload, review, island, quiz, profile
 │  ├─ components/
+│  │  ├─ brand.tsx             # panda tile + swash Memorisle wordmark lockup
 │  │  ├─ island-art.tsx        # SVG islands, rope bridge, stars
 │  │  ├─ island-archipelago.tsx # dashboard floating-island map
 │  │  ├─ zone-trail.tsx        # responsive zone path (board / stack)
@@ -301,7 +304,7 @@ Memorisle/
 ├─ preview.html                # dev-only /preview.html page
 ├─ supabase/
 │  ├─ config.jsonc             # local stack configuration
-│  ├─ migrations/              # 001 schema + RLS … 010 upload restrictions
+│  ├─ migrations/              # 001 schema + RLS … 011 perf indexes
 │  ├─ templates/               # magic-link.html (contains {{ .Token }})
 │  └─ functions/               # Deno Edge Functions + shared helpers
 ├─ .env.example                # copy to .env.local

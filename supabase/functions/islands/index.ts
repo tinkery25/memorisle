@@ -1,5 +1,6 @@
 import { jsonResponse, optionsResponse } from "../_shared/cors.ts";
-import { errorResponse, getIslandStats, islandFromRow, requireAuth } from "../_shared/supabase.ts";
+import { islandStatsMap } from "../_shared/learning.ts";
+import { errorResponse, islandFromRow, requireAuth } from "../_shared/supabase.ts";
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return optionsResponse();
@@ -8,7 +9,19 @@ Deno.serve(async (request) => {
     if (request.method === "GET") {
       const { data, error } = await client.from("islands").select("*").eq("user_id", user.id).order("created_at", { ascending: false });
       if (error) throw error;
-      return jsonResponse(await Promise.all((data ?? []).map(async (row) => islandFromRow(row, await getIslandStats(client, row.id)))));
+      const rows = data ?? [];
+      const islandIds = rows.map((row) => String(row.id));
+      const zonesResult = islandIds.length
+        ? await client.from("zones").select("id,island_id,status,mastery_score").in("island_id", islandIds)
+        : { data: [], error: null };
+      if (zonesResult.error) throw zonesResult.error;
+      const zoneIds = (zonesResult.data ?? []).map((row) => String(row.id));
+      const schedulesResult = zoneIds.length
+        ? await client.from("review_schedule").select("zone_id,next_review_date").in("zone_id", zoneIds)
+        : { data: [], error: null };
+      if (schedulesResult.error) throw schedulesResult.error;
+      const stats = islandStatsMap(zonesResult.data ?? [], schedulesResult.data ?? []);
+      return jsonResponse(rows.map((row) => islandFromRow(row, stats.get(String(row.id)))));
     }
     if (request.method !== "POST") return errorResponse(new Error("Method not allowed"), 405);
 

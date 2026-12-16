@@ -40,7 +40,15 @@ git checkout dev
 
 Run migrations against the dev database first, verify, then run the same file
 against production. Never edit an applied migration; add the next numbered
-file. `supabase/migrations/` currently ends at `010_upload_restrictions.sql`.
+file. `supabase/migrations/` currently ends at `011_perf_indexes.sql`.
+
+Edge Functions are not deployed by a git push. Whenever anything under
+`supabase/functions/` changes, redeploy them (dev first, then production):
+
+```powershell
+npx supabase@latest functions deploy --project-ref <DEV_PROJECT_REF>
+npx supabase@latest functions deploy --project-ref ngmpbjlfeeltbllkewts
+```
 
 ## First push to GitHub
 
@@ -89,6 +97,7 @@ dev site before a session.
    - `supabase/migrations/008_reviews_and_energy_refill.sql`
    - `supabase/migrations/009_memorisle_branding.sql`
    - `supabase/migrations/010_upload_restrictions.sql`
+   - `supabase/migrations/011_perf_indexes.sql`
 
    There is no seed step. The `documents` Storage bucket, RLS policies, auth
    trigger and RPCs are created by the migrations. Sign up on the dev site to
@@ -283,19 +292,63 @@ Check the current branch first: `wrangler deploy` publishes whatever is in
 
 ## Deploy routine
 
-1. Apply new migrations to the dev database.
+1. Apply new migrations to the dev database, and redeploy the Edge Functions
+   when anything under `supabase/functions/` changed.
 2. Push to `dev`; wait for the dev Worker build.
 3. Verify on the dev origin: sign in, upload or open an island, take a quiz,
    open **Reviews**, refill energy with gems, check the browser console for
    CSP/CORS errors, and confirm the 404 page still appears on a nonsense path.
    Also confirm only the four public pages are indexable.
-4. Merge `dev` into `main`; apply the same migrations to production.
+4. Merge `dev` into `main`; apply the same migrations and function deploys to
+   production.
 5. Wait for the production Worker build and repeat the smoke test on
    `https://memorisle.com`.
 6. Submit `https://memorisle.com/sitemap.xml` in Google Search Console and
    Bing Webmaster Tools after the first production deploy that includes it,
    then check the landing page with the Rich Results Test (SoftwareApplication,
    HowTo and FAQPage are the intended types).
+
+## Clearing uploads for deleted accounts
+
+In-app deletion (**Delete my account** on the profile page) calls the
+`delete-account` Edge Function. It removes every object under
+`documents/<user-id>/` with the service role, then deletes the account and
+its rows. Nothing is left in Storage.
+
+Files are only left behind when an account is deleted around the app:
+**Authentication -> Users -> Delete user** in the dashboard, the Admin API or
+SQL. Those paths never run the function, so the `documents/<user-id>/` folder
+stays in the private `documents` bucket.
+
+To audit from the SQL editor (lists upload folders whose owner no longer
+exists):
+
+```sql
+select distinct split_part(name, '/', 1) as orphan_user_id, count(*) as files
+from storage.objects
+where bucket_id = 'documents'
+  and split_part(name, '/', 1) not in (select id::text from auth.users)
+group by 1;
+```
+
+To remove them, run the script with the **production** project URL and its
+**service role** key in your own terminal (never paste the key into chat, and
+do not commit it):
+
+```powershell
+$env:SUPABASE_URL = "https://ngmpbjlfeeltbllkewts.supabase.co"
+$env:SUPABASE_SERVICE_ROLE_KEY = "<from Supabase dashboard -> Project Settings -> API keys>"
+node scripts/cleanup-orphaned-storage.mjs            # report only
+node scripts/cleanup-orphaned-storage.mjs --delete   # delete the orphan folders
+```
+
+Delete the `SUPABASE_SERVICE_ROLE_KEY` variable from the shell afterwards
+(`Remove-Item Env:SUPABASE_SERVICE_ROLE_KEY`). The script lists Auth users,
+treats each top-level UUID folder in `documents` as one uploader, skips
+anything that is not a UUID folder, and only touches folders with no matching
+Auth user. Direct `DELETE FROM storage.objects` in SQL is not a substitute:
+use the Storage API via the script or the dashboard's file browser so the
+underlying objects are removed too.
 
 Rollback: open the Worker in the dashboard -> **Deployments** -> **...** ->
 **Rollback**, or run `npx wrangler rollback` for the last good version.

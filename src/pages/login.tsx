@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole, Mail } from 
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ForgeActionButton, type ForgePhase } from '@/components/forge-action-button';
+import { BrandMark } from '@/components/brand';
 import { applyAppMeta } from '@/public/meta';
 import { APP_SHELL_META } from '@/public/site';
 import { useAuth } from '@/lib/auth';
@@ -315,10 +316,7 @@ export default function LoginPage() {
       <div className="mx-auto flex min-h-[100dvh] max-w-[1200px] flex-col lg:flex-row">
         <div className="hidden flex-1 flex-col justify-between px-6 py-7 sm:px-12 lg:flex lg:px-16">
           <div>
-            <div className="flex items-center gap-3">
-              <img src="/logo-mark.png" alt="" aria-hidden className="size-9 rounded-[9px] object-cover" />
-              <span className="text-[15px] font-semibold tracking-[-0.03em]">Memorisle</span>
-            </div>
+            <BrandMark size="md" />
             <div className="mt-24 max-w-md lg:mt-32">
               <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">
                 A calmer way to study
@@ -338,10 +336,7 @@ export default function LoginPage() {
 
         <div className="flex w-full flex-1 items-center bg-sidebar px-6 py-16 text-sidebar-foreground sm:px-12 lg:w-[46%] lg:flex-none lg:px-16">
           <div className="w-full max-w-sm">
-            <div className="mb-10 flex items-center gap-3 lg:hidden">
-              <img src="/logo-mark.png" alt="" aria-hidden className="size-9 rounded-[9px] object-cover" />
-              <span className="text-[15px] font-semibold tracking-[-0.03em]">Memorisle</span>
-            </div>
+            <BrandMark size="md" tone="light" className="mb-10 lg:hidden" />
 
             {step === 'form' && (
               <>
@@ -572,6 +567,7 @@ export default function LoginPage() {
                     value={code}
                     onChange={(event) => handleCodeChange(event.target.value)}
                     data-testid="input-login-code"
+                    data-text-size
                     placeholder="000000"
                     aria-describedby="code-hint"
                     className="mb-4 w-full rounded-2xl border border-sidebar-border bg-sidebar-foreground/[0.06] py-4 text-center font-mono text-2xl tracking-[0.5em] outline-none placeholder:text-sidebar-foreground/20 focus:border-sidebar-primary disabled:opacity-60"
