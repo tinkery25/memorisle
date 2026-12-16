@@ -26,7 +26,9 @@ import { readFileSync } from 'node:fs';
 const BUCKET = 'documents';
 const UUID_EXACT =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const LIST_LIMIT = 1000;
+// Supabase Storage's own default page size. Asking for 100 and stopping on a
+// short page avoids an extra "empty" request after the last page.
+const LIST_LIMIT = 100;
 const BATCH = 100;
 const MAX_PAGES = 100000;
 
@@ -120,28 +122,59 @@ class HttpError extends Error {
   }
 }
 
+// Supabase Storage occasionally answers 500 "InternalError" for a normal list
+// request. Reads and deletes here are safe to repeat, so retry transient
+// failures with a short backoff before giving up.
+const RETRY_DELAYS = [800, 2000, 4000, 8000];
+const RETRY_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 const request = async (path, init = {}) => {
-  const response = await fetch(`${URL_BASE}${path}`, {
-    ...init,
-    headers: {
-      apikey: KEY,
-      Authorization: `Bearer ${KEY}`,
-      'Content-Type': 'application/json',
-      // No keep-alive pool: on Windows, Node 24 can abort during shutdown
-      // while pooled fetch sockets are still closing.
-      Connection: 'close',
-      ...(init.headers ?? {}),
-    },
-  });
-  const text = await response.text();
-  if (!response.ok) {
-    throw new HttpError(response.status, `${init.method ?? 'GET'} ${path} -> HTTP ${response.status} ${text.slice(0, 220)}`);
-  }
-  if (!text) return null;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
+  const method = init.method ?? 'GET';
+  for (let attempt = 0; ; attempt += 1) {
+    let response;
+    try {
+      response = await fetch(`${URL_BASE}${path}`, {
+        ...init,
+        headers: {
+          apikey: KEY,
+          Authorization: `Bearer ${KEY}`,
+          'Content-Type': 'application/json',
+          // No keep-alive pool: on Windows, Node 24 can abort during shutdown
+          // while pooled fetch sockets are still closing.
+          Connection: 'close',
+          ...(init.headers ?? {}),
+        },
+      });
+    } catch (error) {
+      if (attempt >= RETRY_DELAYS.length) {
+        throw new Error(`${method} ${path} could not connect: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      const delay = RETRY_DELAYS[attempt];
+      console.error(`${method} ${path} could not connect; retrying in ${delay / 1000}s (retry ${attempt + 1}/${RETRY_DELAYS.length})...`);
+      await sleep(delay);
+      continue;
+    }
+
+    const text = await response.text();
+    if (response.ok) {
+      if (!text) return null;
+      try {
+        return JSON.parse(text);
+      } catch {
+        return text;
+      }
+    }
+
+    const message = `${method} ${path} -> HTTP ${response.status} ${text.slice(0, 220)}`;
+    if (!RETRY_STATUSES.has(response.status) || attempt >= RETRY_DELAYS.length) {
+      throw new HttpError(response.status, message);
+    }
+    const delay = RETRY_DELAYS[attempt];
+    console.error(
+      `Supabase answered HTTP ${response.status} for ${method} ${path}; retrying in ${delay / 1000}s (retry ${attempt + 1}/${RETRY_DELAYS.length})...`,
+    );
+    await sleep(delay);
   }
 };
 
@@ -189,7 +222,7 @@ async function listAll(prefix) {
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const chunk = await listPage(prefix, offset);
     rows.push(...chunk);
-    if (!chunk.length) break;
+    if (chunk.length < LIST_LIMIT) break;
     offset += chunk.length;
   }
   return rows;
@@ -330,5 +363,11 @@ async function main() {
 
 main().catch((error) => {
   console.error(error instanceof Error ? error.message : String(error));
+  if (error instanceof HttpError && error.status >= 500) {
+    console.error(
+      'Supabase returned a server error (5xx). This is usually temporary: wait a moment and rerun the same command. ' +
+        'It is safe to repeat - files already removed are skipped and the remaining orphaned folders are picked up again.',
+    );
+  }
   process.exitCode = 1;
 });
