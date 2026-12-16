@@ -3,12 +3,21 @@
   // Production Worker (memorisle.com). The dev site uses wrangler.dev.jsonc so
   // a build can never deploy the wrong branch to the production Worker.
   "name": "memorisle",
+  "main": "worker/index.js",
   "compatibility_date": "2026-12-14",
   "assets": {
     "directory": "./dist",
-    // Single-page app: any path without a file falls back to index.html, so
-    // deep links such as /reviews work on a hard refresh. Never add a root
-    // 404.html to dist or this fallback stops.
-    "not_found_handling": "single-page-application"
-  }
+    "binding": "ASSETS",
+    // Assets are served first. Requests that miss an asset reach
+    // worker/index.js, which serves the app shell for /app and /login and a
+    // real 404 page for unknown paths.
+    //
+    // Do NOT switch this to "single-page-application": that answers every
+    // unknown URL with index.html and a 200. Never add a root 404.html either.
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none"
+  },
+  // Preview deployments created by `npx wrangler preview` inherit this config.
+  "previews": {},
+  "preview_urls": true
 }

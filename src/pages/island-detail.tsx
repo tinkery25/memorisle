@@ -68,7 +68,7 @@ export default function IslandDetailPage() {
       <div className="grid lg:grid-cols-[1.04fr_.96fr]">
         <div className="relative z-10 flex flex-col justify-between p-6 sm:p-10">
           <div>
-            <Link to="/" data-testid="link-back-overview" className="inline-flex items-center gap-2 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground">
+            <Link to="/app" data-testid="link-back-overview" className="inline-flex items-center gap-2 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground">
               <ArrowLeft className="size-4" /> Overview
             </Link>
             <div className="mt-9 flex flex-wrap items-center gap-2">
@@ -105,7 +105,7 @@ export default function IslandDetailPage() {
               {data.masteredZones} of {data.totalZones} zones feel familiar
             </p>
             {data.totalZones === 0 && (
-              <Link to={`/review/${data.id}`} className="mt-5 inline-flex items-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground">
+              <Link to={`/app/review/${data.id}`} className="mt-5 inline-flex items-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground">
                 Shape the first zones <ArrowRight className="size-4" />
               </Link>
             )}

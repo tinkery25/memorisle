@@ -1,12 +1,18 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  // Dev Worker (memorisle.win). The dev Cloudflare project deploys with
+  // Dev Worker (memorisle.win / dev.memorisle.com). The dev Cloudflare project
+  // deploys with
   //   npx wrangler deploy --config wrangler.dev.jsonc
   // Everything else matches wrangler.jsonc; only the Worker name differs.
   "name": "memorisle-dev",
+  "main": "worker/index.js",
   "compatibility_date": "2026-12-14",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
-  }
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none"
+  },
+  "previews": {},
+  "preview_urls": true
 }

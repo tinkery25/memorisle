@@ -28,7 +28,7 @@ function IslandEntry({ island, index }: { island: Island; index: number }) {
 
   return (
     <Link
-      to={`/islands/${island.id}?theme=${theme}`}
+      to={`/app/islands/${island.id}?theme=${theme}`}
       data-testid={`card-island-${island.id}`}
       aria-label={`Open ${island.title}, ${island.masteredZones} of ${island.totalZones} zones mastered`}
       className="group block rounded-[14px] outline-none focus-visible:ring-4 focus-visible:ring-primary/25"
@@ -96,7 +96,7 @@ export function IslandArchipelago({ islands }: { islands: Island[] }) {
           Upload a chapter, lecture, or handwritten page. It becomes the first island on your map.
         </p>
         <Link
-          to="/upload"
+          to="/app/upload"
           className="mt-5 inline-flex items-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground"
         >
           <Plus className="size-4" /> Chart your first island

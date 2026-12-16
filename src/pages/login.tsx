@@ -1,7 +1,9 @@
 import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole, Mail } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ForgeActionButton, type ForgePhase } from '@/components/forge-action-button';
+import { applyAppMeta } from '@/public/meta';
+import { APP_SHELL_META } from '@/public/site';
 import { useAuth } from '@/lib/auth';
 
 type Mode = 'signin' | 'signup';
@@ -102,8 +104,9 @@ function describePasswordError(error: unknown, mode: Mode) {
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { enabled, loading, session, signInWithPassword, signUpWithPassword, sendEmailCode, verifyEmailCode } = useAuth();
-  const [mode, setMode] = useState<Mode>('signin');
+  const [mode, setMode] = useState<Mode>(searchParams.get('mode') === 'signup' ? 'signup' : 'signin');
   const [step, setStep] = useState<Step>('form');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -116,7 +119,11 @@ export default function LoginPage() {
   const [cooldown, setCooldown] = useState(0);
 
   useEffect(() => {
-    if (session && phase === 'idle') navigate('/', { replace: true });
+    applyAppMeta(APP_SHELL_META.title, APP_SHELL_META.description);
+  }, []);
+
+  useEffect(() => {
+    if (session && phase === 'idle') navigate('/app', { replace: true });
   }, [navigate, session, phase]);
 
   useEffect(() => {
@@ -164,7 +171,7 @@ export default function LoginPage() {
     await delay(reduced ? 160 : UNLOCK_MS);
     setPhase('done');
     await delay(reduced ? 260 : CHECK_MS);
-    navigate('/', { replace: true });
+    navigate('/app', { replace: true });
   };
 
   const submitPassword = async () => {

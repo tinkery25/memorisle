@@ -180,7 +180,7 @@ export default function QuizPage() {
                     // Private mode: the router state still carries the walk.
                   }
                 }
-                setLocation(`/islands/${zone.data?.islandId}`, {
+                setLocation(`/app/islands/${zone.data?.islandId}`, {
                   state: crossing ? { pandaCrossing: crossing } : null,
                 });
               }}
@@ -232,7 +232,7 @@ export default function QuizPage() {
         <div className="mb-8 flex items-center justify-between">
           <button
             type="button"
-            onClick={() => setLocation(`/islands/${zone.data.islandId}`)}
+            onClick={() => setLocation(`/app/islands/${zone.data.islandId}`)}
             data-testid="button-quiz-back"
             className="inline-flex items-center gap-2 text-xs font-semibold text-muted-foreground"
           >

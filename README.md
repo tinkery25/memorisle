@@ -276,8 +276,12 @@ Everything is inline SVG (`src/components/island-art.tsx`), so there are no imag
 
 ```
 Memorisle/
-├─ public/                     # PWA icons, favicon, robots.txt
+├─ public/                     # PWA icons, favicon, robots.txt, llms.txt, _headers
+├─ scripts/
+│  ├─ prerender.mjs            # static HTML for /, /about, /privacy, /terms + sitemap
+│  └─ noindex.mjs              # dev-only NOINDEX=1 build switch
 ├─ src/
+│  ├─ public/                  # landing, about, privacy, terms, metadata, SSR entry
 │  ├─ pages/                   # login, dashboard, upload, review, island, quiz, profile
 │  ├─ components/
 │  │  ├─ island-art.tsx        # SVG islands, rope bridge, stars
@@ -293,14 +297,17 @@ Memorisle/
 │  │  └─ types.ts              # shared API types
 │  ├─ preview.tsx              # dev-only design lab entry
 │  └─ index.css                # design tokens (Tailwind 4)
+├─ worker/index.js             # app-shell routing, legacy 301s, real 404s
 ├─ preview.html                # dev-only /preview.html page
 ├─ supabase/
 │  ├─ config.jsonc             # local stack configuration
-│  ├─ migrations/              # 001 schema + RLS … 007 security hardening
+│  ├─ migrations/              # 001 schema + RLS … 010 upload restrictions
 │  ├─ templates/               # magic-link.html (contains {{ .Token }})
-│  └─ functions/               # 17 Deno Edge Functions + shared helpers
+│  └─ functions/               # Deno Edge Functions + shared helpers
 ├─ .env.example                # copy to .env.local
-├─ index.html                  # PWA meta + fonts
+├─ index.html                  # PWA meta + fonts + public SEO block
+├─ wrangler.jsonc              # production Worker (assets + worker/index.js)
+├─ wrangler.dev.jsonc          # dev Worker, NOINDEX build
 └─ vite.config.ts              # React, Tailwind, PWA/Workbox config
 ```
 

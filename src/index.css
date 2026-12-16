@@ -301,6 +301,20 @@
   .fade-up-delay-2 { animation-delay: .16s; }
   .fade-up-delay-3 { animation-delay: .24s; }
 
+  /* A quiet map grid for the public pages. Two hairlines, no image. */
+  .atlas-grid {
+    background-image:
+      linear-gradient(to right, hsl(var(--border) / .55) 1px, transparent 1px),
+      linear-gradient(to bottom, hsl(var(--border) / .55) 1px, transparent 1px);
+    background-size: 46px 46px;
+    background-position: center;
+  }
+  .atlas-fade {
+    -webkit-mask-image: radial-gradient(ellipse 82% 72% at 50% 38%, #000 30%, transparent 78%);
+    mask-image: radial-gradient(ellipse 82% 72% at 50% 38%, #000 30%, transparent 78%);
+  }
+  .hero-route { animation: hero-route-drift 6.5s ease-in-out infinite; }
+
   /* Primary action: a quiet press and a thin ink sweep while work is in flight. */
   .btn-forge {
     position: relative;
@@ -404,6 +418,11 @@
 @keyframes fade-up {
   from { opacity: 0; transform: translateY(12px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes hero-route-drift {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
 }
 
 @keyframes island-bob {
@@ -651,6 +670,7 @@
   .lost-compass-needle,
   .lost-cloud,
   .lost-ripple,
+  .hero-route,
   .fade-up {
     animation: none !important;
   }

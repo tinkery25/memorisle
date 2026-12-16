@@ -225,7 +225,7 @@ export default function UploadPage() {
       }, {
         onSuccess: (island) => {
           forge.succeed();
-          window.setTimeout(() => navigate(`/review/${island.id}`), 620);
+          window.setTimeout(() => navigate(`/app/review/${island.id}`), 620);
         },
         onError: (mutationError) => {
           setStatus('');
@@ -278,7 +278,7 @@ export default function UploadPage() {
     <AppShell>
       <PageFrame className="max-w-[980px]">
         <div className="mb-10">
-          <button type="button" onClick={() => navigate('/')} data-testid="link-upload-back" className="inline-flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+          <button type="button" onClick={() => navigate('/app')} data-testid="link-upload-back" className="inline-flex items-center gap-2 text-xs font-semibold text-muted-foreground">
             <ArrowLeft className="size-4" /> Back to overview
           </button>
         </div>

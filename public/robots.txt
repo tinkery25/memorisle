@@ -1,2 +1,22 @@
 User-agent: *
 Allow: /
+
+# Answer engines are welcome to read the public pages. The app itself is
+# behind a login and marked noindex, so only the landing and policy pages are
+# intended for indexing.
+User-agent: GPTBot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+Sitemap: https://memorisle.com/sitemap.xml

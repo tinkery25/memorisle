@@ -18,7 +18,7 @@ export default function ReviewsPage() {
   return (
     <AppShell>
       <PageFrame className="max-w-[980px]">
-        <Link to="/" data-testid="button-reviews-back" className="inline-flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+        <Link to="/app" data-testid="button-reviews-back" className="inline-flex items-center gap-2 text-xs font-semibold text-muted-foreground">
           <ArrowLeft className="size-4" /> Today
         </Link>
 
@@ -52,7 +52,7 @@ export default function ReviewsPage() {
             <p className="mx-auto mt-3 max-w-[34ch] text-sm leading-relaxed text-muted-foreground">
               No reviews are waiting. A zone returns to this queue when its next interval comes around.
             </p>
-            <Link to="/" className="mt-6 inline-flex items-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground">
+            <Link to="/app" className="mt-6 inline-flex items-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground">
               Back to your map
             </Link>
           </div>

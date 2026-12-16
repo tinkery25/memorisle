@@ -32,7 +32,7 @@ export function errorMessage(error: unknown) {
   return '';
 }
 
-export function EmptyState({ title, detail, href = '/upload', action = 'Create an island' }: { title: string; detail: string; href?: string; action?: string }) {
+export function EmptyState({ title, detail, href = '/app/upload', action = 'Create an island' }: { title: string; detail: string; href?: string; action?: string }) {
   return (
     <div className="rounded-[14px] border border-dashed border-border bg-card/60 px-6 py-14 text-center">
       <div className="mx-auto mb-5 grid size-14 place-items-center rounded-2xl bg-secondary/50 text-primary"><BookOpen className="size-6" strokeWidth={1.6} /></div>

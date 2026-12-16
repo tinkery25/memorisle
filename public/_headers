@@ -10,3 +10,22 @@
 # Vite fingerprints every file in /assets, so it can be cached forever.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+
+# The app shell is only ever served for /login, /app and client 404s. Keep it
+# out of every index, even if a crawler requests the file directly. Cloudflare
+# turns /app-shell.html into /app-shell, so both forms are covered.
+/app-shell.html
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-cache
+
+/app-shell
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-cache
+
+# These responses normally come from the Worker, which sets the same header.
+# Declared here as a second line of defence for the asset server.
+/app/*
+  X-Robots-Tag: noindex, nofollow
+
+/login
+  X-Robots-Tag: noindex, nofollow

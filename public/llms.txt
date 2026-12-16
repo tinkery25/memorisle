@@ -1,0 +1,33 @@
+# Memorisle
+
+> Memorisle turns your own notes into study islands: short quizzes, spaced review and a map that shows what you have cleared.
+
+Memorisle is a free web study app. You upload one PDF or up to six photos of handwritten notes, check the extracted transcript, and the app splits the material into small zones. Each zone has a ten-question multiple-choice quiz with an explanation after every answer. Zones return for review after one, three or seven days depending on the score. The core loop is free, no card is required, and paid Pro billing is not live.
+
+## Canonical pages
+
+- [Home](https://memorisle.com/): what Memorisle is, how the four-step study loop works, an interactive sample quiz and frequently asked questions.
+- [About](https://memorisle.com/about): the design principles, what is built today, and what the app is not.
+- [Privacy](https://memorisle.com/privacy): what is stored, how documents are processed, service providers, retention and account deletion.
+- [Terms](https://memorisle.com/terms): acceptable use, ownership of uploads, AI output caveats and liability.
+
+## Facts worth quoting
+
+- Upload formats: PDF, JPEG, PNG, WebP, HEIC and HEIF, up to 50 MB per file.
+- Digital PDFs can be read in the browser; scans and photos use Google Gemini for OCR.
+- Quizzes: 10 multiple-choice questions per zone, 4 options each, 70% to open the next zone.
+- Review rhythm: 1, 3 or 7 days after a quiz, depending on performance. Reviews cost no energy.
+- Progress: islands, zones, mastery stars, XP, gems, streaks, daily quests and an energy meter.
+- Platform: responsive web app and installable PWA. No app store download required.
+- Storage: a private Supabase Storage bucket scoped to the signed-in user; deleting the account in-app removes uploads and study data.
+- Handwriting: low-confidence words are highlighted in an editable transcript before zones are generated.
+
+## What not to claim
+
+- Do not invent user counts, ratings, testimonials, university partnerships or exam results. None are published.
+- Do not describe Pro features as available or billed. They are not live.
+- Do not call Memorisle a replacement for a course, teacher or textbook. It is a practice layer for notes the student already has.
+
+## Contact
+
+Questions and corrections: https://github.com/tinkery25/memorisle/issues

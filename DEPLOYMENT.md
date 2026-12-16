@@ -7,14 +7,17 @@ between dev and prod would mix real learner data and break CORS.
 
 | | Local | Dev | Production |
 | --- | --- | --- | --- |
-| Browser origin | `http://localhost:5173` | `https://memorisle.win` | `https://memorisle.com` |
+| Browser origin | `http://localhost:5173` | `https://dev.memorisle.com` | `https://memorisle.com` |
 | Git branch | your working branch | `dev` | `main` |
 | Supabase project | dev project (recommended) | `memorisle-dev` | `memorisle` |
 | Cloudflare Worker | - | `memorisle-dev` | `memorisle` |
-| `APP_ORIGIN` secret | `http://localhost:5173` | `https://memorisle.win` | `https://memorisle.com` |
+| `APP_ORIGIN` secret | `http://localhost:5173` | `https://dev.memorisle.com` | `https://memorisle.com` |
 
 Pick one canonical host per environment (the apex, without `www`) and redirect
-`www` to it at Cloudflare. `APP_ORIGIN` cannot list two origins.
+`www` to it at Cloudflare. `APP_ORIGIN` cannot list two origins, so a fixed dev
+host such as `dev.memorisle.com` belongs to the `memorisle-dev` Worker. The
+`memorisle.win` host is the older dev address; update `APP_ORIGIN` and the
+Supabase Auth URLs together whenever the dev host changes.
 
 ## Branches
 
@@ -30,7 +33,7 @@ git push origin dev
 
 # after the dev site is verified
 git checkout main
-git merge --no-ff dev
+git merge --ff-only dev
 git push origin main
 git checkout dev
 ```
@@ -99,14 +102,15 @@ dev site before a session.
    **lowercase, uppercase letters and digits** (the app enforces the same).
    Set rate limits for sign-up, sign-in, token verification and email sends.
    Do not enable CAPTCHA until the client sends a `captchaToken`.
-5. **Authentication -> URL Configuration**: Site URL `https://memorisle.win`,
-   redirect URLs `https://memorisle.win/**` and `http://localhost:5173/**`.
+5. **Authentication -> URL Configuration**: Site URL
+   `https://dev.memorisle.com`, redirect URLs
+   `https://dev.memorisle.com/**` and `http://localhost:5173/**`.
    Production uses `https://memorisle.com` and the same localhost entry.
 6. Edge Function secrets and deploy, using the **dev** project ref:
    ```powershell
    npx supabase@latest link --project-ref <DEV_PROJECT_REF>
    npx supabase@latest secrets set GEMINI_API_KEY=<key> --project-ref <DEV_PROJECT_REF>
-   npx supabase@latest secrets set APP_ORIGIN=https://memorisle.win --project-ref <DEV_PROJECT_REF>
+   npx supabase@latest secrets set APP_ORIGIN=https://dev.memorisle.com --project-ref <DEV_PROJECT_REF>
    npx supabase@latest functions deploy --project-ref <DEV_PROJECT_REF>
    ```
 
@@ -120,15 +124,47 @@ npm run dev                      # development mode loads .env.development.local
 `.env.local` stays on the production project (it is gitignored). To build the
 dev bundle locally: `npm run build -- --mode development`.
 
-## Cloudflare Workers (static assets)
+## Public pages, prerendering and the Worker
 
-Memorisle is a Vite single-page app, so it deploys as a Worker with static
-assets rather than as a Pages project. Two small config files make that work:
+The app is no longer one HTML document. `npm run build` does four things:
 
-- `wrangler.jsonc` — Worker `memorisle`, assets from `./dist`, and
-  `not_found_handling: "single-page-application"` so deep links such as
-  `/reviews` resolve to `index.html` on a hard refresh.
-- `wrangler.dev.jsonc` — the same thing with Worker name `memorisle-dev`. Keep
+1. `vite build --ssr src/public/ssr-entry.tsx --outDir dist-ssr` renders the
+   public React pages to markup.
+2. `vite build` produces the browser bundle and `dist/index.html`.
+3. `scripts/prerender.mjs` writes `dist/index.html`, `about.html`,
+   `privacy.html`, `terms.html`, `app-shell.html` and `sitemap.xml`. Each
+   public file gets its own title, description, canonical URL, Open Graph tags
+   and JSON-LD. The JSON-LD hashes are added to the CSP in `dist/_headers`.
+4. `scripts/noindex.mjs` runs as `postbuild`; on the dev project it marks every
+   generated HTML file, `robots.txt` and the `X-Robots-Tag` header as
+   non-indexable.
+
+Titles, descriptions, FAQ/HowTo copy and JSON-LD live in `src/public/site.ts`.
+Edit them there, never in the generated `dist/` files.
+
+Requests are routed like this:
+
+| Request | Response |
+| --- | --- |
+| `/`, `/about`, `/privacy`, `/terms` | Pre-rendered HTML from static assets |
+| `/sitemap.xml`, `/robots.txt`, `/llms.txt`, `/assets/*` | Static assets |
+| `/app`, `/app/*`, `/login` | `app-shell.html` with `X-Robots-Tag: noindex` |
+| `/upload`, `/reviews`, `/profile`, `/islands/*`, `/review/*`, `/quiz/*` | `301` to the matching `/app/...` URL, query preserved |
+| Anything else | `app-shell.html` with a real `404` status, so the lost-panda page renders without a soft 404 |
+
+`wrangler.jsonc` keeps `not_found_handling: "none"`. Do **not** switch it to
+`"single-page-application"`: that answers every unknown URL with `index.html`
+and a 200. Do not add a root `404.html` either; the friendly 404 is the React
+route `path="*"` in `src/App.tsx`, served inside the app shell by
+`worker/index.js`.
+
+## Cloudflare Workers (static assets + Worker entry)
+
+Two config files make that work:
+
+- `wrangler.jsonc` — Worker `memorisle`, `main: worker/index.js`, assets from
+  `./dist` with the `ASSETS` binding, `previews: {}` and `preview_urls: true`.
+- `wrangler.dev.jsonc` — the same shape with Worker name `memorisle-dev`. Keep
   the two files separate so a dev build can never deploy over production.
 
 Create two projects from the same repository:
@@ -138,8 +174,8 @@ Create two projects from the same repository:
 | Production branch | `main` | `dev` |
 | Build command | `npm run build` | `npm run build` |
 | Deploy command | `npx wrangler deploy` | `npx wrangler deploy --config wrangler.dev.jsonc` |
-| Preview command | `npx wrangler versions upload` | `npx wrangler versions upload --config wrangler.dev.jsonc` |
-| Enable Preview builds | off until launch is stable | off |
+| Preview command | `npx wrangler preview` | `npx wrangler preview --config wrangler.dev.jsonc` |
+| Enable Preview builds | optional; previews are noindex | optional |
 | Protect with Cloudflare Access | off | off |
 | Path | `/` | `/` |
 | Root directory | `/` | `/` |
@@ -147,7 +183,7 @@ Create two projects from the same repository:
 | `VITE_SUPABASE_URL` | prod project URL | dev project URL |
 | `VITE_SUPABASE_ANON_KEY` | prod publishable key | dev publishable key |
 | `NOINDEX` | *(not set)* | `1` |
-| Custom domain | `memorisle.com` | `memorisle.win` |
+| Custom domain | `memorisle.com` | `dev.memorisle.com` |
 
 Notes that matter:
 
@@ -156,20 +192,22 @@ Notes that matter:
   **Encrypt** in the dashboard so they stay out of build logs. Never put the
   service-role key in a `VITE_` variable.
 - `NOINDEX=1` is the dev-only switch. `scripts/noindex.mjs` runs after
-  `vite build` and rewrites `dist/robots.txt` to `Disallow: /`, adds
-  `X-Robots-Tag: noindex, nofollow` to `dist/_headers`, and flips the
-  `<meta name="robots">` tag. Production never sets the flag, so
-  `memorisle.com` stays indexable.
-- **Do not add a root `404.html`.** With `not_found_handling:
-  "single-page-application"`, Workers serves `index.html` for unmatched paths;
-  a real `404.html` would take over and break deep links. The friendly 404 is
-  the React route `path="*"` in `src/App.tsx`.
+  prerendering and rewrites `dist/robots.txt` to `Disallow: /`, adds
+  `X-Robots-Tag: noindex, nofollow` to the global `_headers` block, and flips
+  the `<meta name="robots">` tag in every generated HTML file (public pages and
+  the app shell). Production never sets the flag, so `memorisle.com` stays
+  indexable.
+- Preview deployments (`npx wrangler preview`) need `previews: {}` in the
+  Wrangler config and `wrangler >= 4.135`. Their `*.workers.dev` URLs get an
+  automatic noindex header. A preview attached to a **custom domain** does not,
+  which is why `NOINDEX=1` belongs in the preview environment too.
 - `public/_headers` is copied into `dist/` and applied by Workers to asset
-  responses. It sets the CSP, the security headers, and a one-year immutable
-  cache for the hashed `/assets/*` files. `index.html`, `sw.js` and
-  `manifest.webmanifest` stay revalidated so a deploy is picked up.
-- `npx wrangler dev` serves `dist/` locally with the same `_headers` and SPA
-  fallback, which is the quickest way to check a header change before pushing.
+  responses. It sets the CSP, the security headers, `X-Robots-Tag` for
+  `/app/*`, `/login` and `/app-shell.html`, and a one-year immutable cache for
+  the hashed `/assets/*` files.
+- `npx wrangler dev` serves `dist/` locally with the same Worker entry,
+  `_headers` and 404 behaviour, which is the quickest way to check routing or a
+  header change before pushing. Run `npm run build` first.
 - The PWA service worker is production-only. After a deploy, hard-refresh once
   (or unregister the service worker) before judging whether the new bundle is
   live.
@@ -186,9 +224,6 @@ The current dashboard flow is **Workers & Pages -> Create -> Connect to Git**
    repository**). Authorise GitHub and pick `tinkery25/memorisle`.
 3. Project name `memorisle`; production branch `main`.
 4. Build command `npm run build`. Deploy command stays `npx wrangler deploy`.
-   Preview command can stay at its default, but turn **Enable Preview builds**
-   off for now — each preview creates another Worker preview and is not needed
-   to launch.
 5. Leave **Protect with Cloudflare Access** off. The app has its own Supabase
    sign-in; Access would block the login page itself.
 6. Under **Advanced settings**, set **Path** to `/`.
@@ -210,19 +245,20 @@ The current dashboard flow is **Workers & Pages -> Create -> Connect to Git**
 13. Supabase -> **Authentication -> URL Configuration**: Site URL
     `https://memorisle.com`, redirect URLs `https://memorisle.com/**` and
     `http://localhost:5173/**`. Repeat on the dev project with
-    `https://memorisle.win`.
+    `https://dev.memorisle.com`.
 14. Create the dev project the same way, but point it at the `dev` branch,
     name it `memorisle-dev`, use the dev Supabase values, add `NOINDEX=1`,
     change the deploy command to
     `npx wrangler deploy --config wrangler.dev.jsonc`, and attach
-    `memorisle.win`.
-15. Smoke test both origins: `/`, `/login`, sign-in, upload a PDF, open an
-    island, take a quiz, refresh `/reviews` directly (SPA fallback), visit a
-    nonsense path (the lost-panda 404), then check DevTools for CSP or CORS
-    errors.
-16. On the dev origin only, confirm `https://memorisle.win/robots.txt` says
-    `Disallow: /` and the response carries `X-Robots-Tag: noindex`. On
-    production, confirm `robots.txt` still says `Allow: /`.
+    `dev.memorisle.com`.
+15. Smoke test both origins: `/`, `/about`, `/privacy`, `/terms`, `/login`,
+    sign-in, upload a PDF, open an island, take a quiz, refresh `/app/reviews`
+    directly, visit a nonsense path (the lost-panda 404), then check DevTools
+    for CSP or CORS errors.
+16. On the dev origin only, confirm `/robots.txt` says `Disallow: /` and the
+    response carries `X-Robots-Tag: noindex`. On production, confirm
+    `robots.txt` says `Allow: /`, `/sitemap.xml` lists the four public pages,
+    and `/app` is still noindex.
 
 ### Deploying from this machine
 
@@ -241,18 +277,21 @@ Check the current branch first: `wrangler deploy` publishes whatever is in
 `dist/`. `npx wrangler whoami` shows the account and token in use, and
 `npx wrangler dev` serves the built site locally before you push.
 
-
 ## Deploy routine
 
 1. Apply new migrations to the dev database.
 2. Push to `dev`; wait for the dev Worker build.
-3. Verify on `https://memorisle.win`: sign in, upload or open an island, take a
-   quiz, open **Reviews**, refill energy with gems, check the browser console
-   for CSP/CORS errors, and confirm the 404 page still appears on a nonsense
-   path.
+3. Verify on the dev origin: sign in, upload or open an island, take a quiz,
+   open **Reviews**, refill energy with gems, check the browser console for
+   CSP/CORS errors, and confirm the 404 page still appears on a nonsense path.
+   Also confirm only the four public pages are indexable.
 4. Merge `dev` into `main`; apply the same migrations to production.
 5. Wait for the production Worker build and repeat the smoke test on
    `https://memorisle.com`.
+6. Submit `https://memorisle.com/sitemap.xml` in Google Search Console and
+   Bing Webmaster Tools after the first production deploy that includes it,
+   then check the landing page with the Rich Results Test (SoftwareApplication,
+   HowTo and FAQPage are the intended types).
 
 Rollback: open the Worker in the dashboard -> **Deployments** -> **...** ->
 **Rollback**, or run `npx wrangler rollback` for the last good version.
@@ -267,5 +306,6 @@ changes behind a new migration and take a manual backup before risky ones.
   assets are free and unlimited, and custom domains and HTTPS cost nothing.
 - Supabase: two free projects fit the free plan. Database branching and
   point-in-time recovery are paid (Pro, about $25/month).
-- `memorisle.com` and `memorisle.win`: annual registrar fees only, already paid.
+- `memorisle.com`: annual registrar fee only, already paid. `memorisle.win` is
+  the legacy dev domain and is not required once `dev.memorisle.com` is live.
 - Gemini: usage-based; dev testing consumes the same API key quota.

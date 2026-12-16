@@ -4,6 +4,8 @@ import { Link, useLocation } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { useGetProfile, useRefillEnergy, useRefillEnergyWithGems } from '@/hooks/use-memorisle';
 import { usePinnedBottomBar } from '@/hooks/use-pinned-bottom-bar';
+import { applyAppMeta } from '@/public/meta';
+import { APP_SHELL_META } from '@/public/site';
 import { initialsFor } from '@/lib/names';
 import { ENERGY_MAX, ENERGY_REFILL_COST, energyRefillState } from '@/lib/energy';
 import { useAuth } from '@/lib/auth';
@@ -29,6 +31,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { enabled: authEnabled, signOut, user } = useAuth();
   const bottomBarRef = useRef<HTMLElement | null>(null);
   usePinnedBottomBar(bottomBarRef);
+  useEffect(() => {
+    applyAppMeta(APP_SHELL_META.title, APP_SHELL_META.description);
+  }, []);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
@@ -64,12 +69,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       },
     });
   }, [now, profile.data, refillEnergy]);
-  const active = (href: string) => location === href || (href !== '/' && location.startsWith(href));
+  const active = (href: string) => location === href || location.startsWith(`${href}/`);
   const initials = initialsFor(profile.data?.displayName || (profile.isLoading ? '' : user?.email) || '');
   const links = [
-    { href: '/', label: 'Home', name: 'Overview', testId: 'link-mobile-overview', icon: Home },
-    { href: '/upload', label: 'New', name: 'New island', testId: 'link-mobile-new-island', icon: Plus },
-    { href: '/profile', label: 'You', name: 'Profile', testId: 'link-mobile-profile', icon: UserRound },
+    { href: '/app', label: 'Home', name: 'Overview', testId: 'link-mobile-overview', icon: Home },
+    { href: '/app/upload', label: 'New', name: 'New island', testId: 'link-mobile-new-island', icon: Plus },
+    { href: '/app/profile', label: 'You', name: 'Profile', testId: 'link-mobile-profile', icon: UserRound },
   ];
 
   return (
@@ -157,7 +162,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>
           )}
           <Link
-            to="/profile"
+            to="/app/profile"
             aria-label={profile.data?.displayName ? `Open ${profile.data.displayName}'s profile` : 'Open your profile'}
             data-testid="link-mobile-avatar"
             className="grid size-9 place-items-center rounded-full bg-accent text-xs font-semibold text-accent-foreground"

@@ -27,7 +27,7 @@ export function ReviewList({ reviews, limit }: { reviews: ReviewDue[]; limit?: n
             {group.reviews.map((review) => (
               <Link
                 key={review.zoneId}
-                to={`/quiz/${review.zoneId}`}
+                to={`/app/quiz/${review.zoneId}`}
                 data-testid={`link-review-${review.zoneId}`}
                 className="group flex items-center gap-3 border-t border-border/70 px-4 py-3.5 transition-colors first:border-t-0 hover:bg-secondary/15"
               >

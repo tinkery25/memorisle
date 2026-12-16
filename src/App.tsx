@@ -5,6 +5,11 @@ import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import NotFound from '@/pages/not-found';
+import LandingPage from '@/public/pages/landing';
+import AboutPage from '@/public/pages/about';
+import PrivacyPage from '@/public/pages/privacy';
+import TermsPage from '@/public/pages/terms';
+import { PublicLayout } from '@/public/public-layout';
 import '@/index.css';
 import {
   BrowserRouter,
@@ -13,6 +18,7 @@ import {
   Route,
   Routes,
   useLocation,
+  useParams,
 } from 'react-router-dom';
 import { AuthProvider, useAuth } from '@/lib/auth';
 
@@ -30,21 +36,76 @@ function RouteLoading() {
   return <div className="grid min-h-[100dvh] place-items-center text-sm text-muted-foreground">Loading your study space…</div>;
 }
 
+/** Old bookmarks keep their query string, then land on the /app route. */
+function LegacyPathRedirect({ to }: { to: string }) {
+  const { search } = useLocation();
+  return <Navigate to={`${to}${search}`} replace />;
+}
+
+function LegacyParamRedirect({ base }: { base: string }) {
+  const params = useParams();
+  const { search } = useLocation();
+  const value = Object.values(params)[0] ?? '';
+  return <Navigate to={`${base}/${value}${search}`} replace />;
+}
+
 function Router() {
   return (
     <RoutedErrorBoundary>
       <Suspense fallback={<RouteLoading />}>
         <Routes>
-          <Route element={<ProtectedRoutes />}>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/islands/:id" element={<IslandDetailPage />} />
-            <Route path="/upload" element={<UploadPage />} />
-            <Route path="/review/:id" element={<ReviewPage />} />
-            <Route path="/reviews" element={<ReviewsPage />} />
-            <Route path="/quiz/:zoneId" element={<QuizPage />} />
-            <Route path="/profile" element={<ProfilePage />} />
-          </Route>
+          <Route
+            path="/"
+            element={
+              <PublicLayout path="/">
+                <LandingPage />
+              </PublicLayout>
+            }
+          />
+          <Route
+            path="/about"
+            element={
+              <PublicLayout path="/about">
+                <AboutPage />
+              </PublicLayout>
+            }
+          />
+          <Route
+            path="/privacy"
+            element={
+              <PublicLayout path="/privacy">
+                <PrivacyPage />
+              </PublicLayout>
+            }
+          />
+          <Route
+            path="/terms"
+            element={
+              <PublicLayout path="/terms">
+                <TermsPage />
+              </PublicLayout>
+            }
+          />
+
           <Route path="/login" element={<LoginPage />} />
+
+          <Route path="/app" element={<ProtectedRoutes />}>
+            <Route index element={<Dashboard />} />
+            <Route path="islands/:id" element={<IslandDetailPage />} />
+            <Route path="upload" element={<UploadPage />} />
+            <Route path="review/:id" element={<ReviewPage />} />
+            <Route path="reviews" element={<ReviewsPage />} />
+            <Route path="quiz/:zoneId" element={<QuizPage />} />
+            <Route path="profile" element={<ProfilePage />} />
+          </Route>
+
+          <Route path="/upload" element={<LegacyPathRedirect to="/app/upload" />} />
+          <Route path="/reviews" element={<LegacyPathRedirect to="/app/reviews" />} />
+          <Route path="/profile" element={<LegacyPathRedirect to="/app/profile" />} />
+          <Route path="/islands/:id" element={<LegacyParamRedirect base="/app/islands" />} />
+          <Route path="/review/:id" element={<LegacyParamRedirect base="/app/review" />} />
+          <Route path="/quiz/:zoneId" element={<LegacyParamRedirect base="/app/quiz" />} />
+
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
-    "build": "tsc -p tsconfig.json --noEmit && vite build",
+    "build": "tsc -p tsconfig.json --noEmit && vite build --ssr src/public/ssr-entry.tsx --outDir dist-ssr && vite build && node scripts/prerender.mjs",
     "postbuild": "node scripts/noindex.mjs",
     "preview": "vite preview --host",
     "typecheck": "tsc -p tsconfig.json --noEmit",

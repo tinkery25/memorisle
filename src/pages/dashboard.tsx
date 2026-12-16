@@ -42,7 +42,7 @@ export default function Dashboard() {
   }, [welcomeKey]);
   const openReviews = useCallback(() => {
     finishWelcome();
-    navigate('/reviews');
+    navigate('/app/reviews');
   }, [finishWelcome, navigate]);
 
   if (dashboard.isLoading) return <AppShell><PageFrame><LoadingState /></PageFrame></AppShell>;
@@ -80,7 +80,7 @@ export default function Dashboard() {
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p className="field-label text-accent">{eyebrow}</p>
         <Link
-          to="/upload"
+          to="/app/upload"
           data-testid="link-new-island-top"
           className="ml-auto inline-flex shrink-0 items-center gap-1 border border-foreground/70 px-2 py-1 font-mono text-[8px] uppercase tracking-[0.16em] text-foreground transition-colors hover:bg-foreground hover:text-background"
         >
@@ -200,7 +200,7 @@ export default function Dashboard() {
               : `${data.islands.length} ${data.islands.length === 1 ? 'island' : 'islands'} floating in your sky. Pick up where you left off.`}
           </p>
         </div>
-        <Link to="/upload" data-testid="link-add-island-inline" className="mb-4 flex shrink-0 items-center gap-1 font-mono text-[9px] uppercase tracking-[0.12em] text-primary">Add notes <Plus className="size-3" /></Link>
+        <Link to="/app/upload" data-testid="link-add-island-inline" className="mb-4 flex shrink-0 items-center gap-1 font-mono text-[9px] uppercase tracking-[0.12em] text-primary">Add notes <Plus className="size-3" /></Link>
       </div>
       <IslandArchipelago islands={data.islands} />
     </section>
@@ -211,7 +211,7 @@ export default function Dashboard() {
           <SectionLabel>Next on your map</SectionLabel>
           {data.dueReviews.length > 0 && (
             <Link
-              to="/reviews"
+              to="/app/reviews"
               data-testid="link-all-reviews"
               className="-mt-4 inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.12em] text-primary"
             >

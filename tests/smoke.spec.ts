@@ -1,5 +1,42 @@
 import { expect, test } from '@playwright/test';
 
+test('the public landing page explains the product and hosts a sample quiz', async ({ page }) => {
+  await page.goto('/');
+
+  await expect(page.getByRole('heading', { name: /Stop rereading/i })).toBeVisible();
+  await expect(page).toHaveTitle(/study islands/i);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://memorisle.com/');
+  await expect(page.getByTestId('link-hero-start')).toBeVisible();
+
+  const quiz = page.getByTestId('sample-quiz');
+  await expect(quiz).toBeVisible();
+  await page.getByTestId('sample-option-1').click();
+  await expect(quiz.getByText(/That is it\./)).toBeVisible();
+  await page.getByTestId('sample-next').click();
+  await expect(quiz.getByText(/Which activity is active recall\?/)).toBeVisible();
+});
+
+test('the supporting public pages are reachable without signing in', async ({ page }) => {
+  for (const [path, title, heading] of [
+    ['/about', /About Memorisle/i, /Studying should feel like going somewhere/i],
+    ['/privacy', /Privacy Policy/i, /Your notes are yours/i],
+    ['/terms', /Terms of Use/i, /A small app with/i],
+  ] as const) {
+    await page.goto(path);
+    await expect(page).toHaveTitle(title);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `https://memorisle.com${path}`);
+    await expect(page.getByRole('heading', { name: heading }).first()).toBeVisible();
+  }
+});
+
+test('the signup link opens the login page in signup mode', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('link-hero-start').click();
+
+  await expect(page).toHaveURL(/\/login\?mode=signup$/);
+  await expect(page.getByRole('heading', { name: /your map\./i }).first()).toBeVisible();
+});
+
 test('login screen renders the Memorisle entry point', async ({ page }) => {
   await page.goto('/login');
 
@@ -35,15 +72,15 @@ test('an unknown route lands on the lost-panda 404 and can go back home', async 
   await expect(page.locator('.panda--lost')).toBeVisible();
   await expect(page.getByText('/this-island-does-not-exist')).toBeVisible();
   await expect(page.getByTestId('link-not-found-home')).toBeVisible();
-  await expect(page.getByTestId('link-not-found-upload')).toBeVisible();
+  await expect(page.getByTestId('link-not-found-app')).toBeVisible();
 
   await page.getByTestId('link-not-found-home').click();
-  await expect(page).toHaveURL(/\/login$/);
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { name: /Stop rereading/i })).toBeVisible();
 });
 
-test('the reviews route is protected', async ({ page }) => {
-  await page.goto('/reviews');
+test('the app area is protected', async ({ page }) => {
+  await page.goto('/app/reviews');
 
   await expect(page.getByTestId('tab-signin')).toBeVisible();
 });
-

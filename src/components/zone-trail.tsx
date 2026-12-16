@@ -159,7 +159,7 @@ function BoardStop({
           </div>
         ) : (
           <Link
-            to={`/quiz/${zone.id}`}
+            to={`/app/quiz/${zone.id}`}
             data-testid={`link-quiz-zone-${zone.id}`}
             aria-label={zoneAria(zone, index)}
             className="group rounded-full outline-none focus-visible:ring-4 focus-visible:ring-primary/25"
@@ -237,7 +237,7 @@ function StackStop({ zone, index, active }: { zone: Zone; index: number; active:
             </span>
           ) : (
             <Link
-              to={`/quiz/${zone.id}`}
+              to={`/app/quiz/${zone.id}`}
               data-testid={`link-quiz-zone-${zone.id}`}
               aria-label={zoneAria(zone, index)}
               className="inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-2 text-[11px] font-semibold text-primary-foreground"

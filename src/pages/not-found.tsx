@@ -139,11 +139,11 @@ export default function NotFound() {
                 <ArrowLeft className="size-4" /> Back to overview
               </Link>
               <Link
-                to="/upload"
-                data-testid="link-not-found-upload"
+                to="/app"
+                data-testid="link-not-found-app"
                 className="inline-flex items-center gap-2 text-sm font-semibold text-foreground/70 transition-colors hover:text-foreground"
               >
-                Upload something new <ArrowRight className="size-4" />
+                Open your study map <ArrowRight className="size-4" />
               </Link>
             </div>
 
