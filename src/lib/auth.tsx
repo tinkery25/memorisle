@@ -3,21 +3,16 @@ import type { Session, User } from '@supabase/supabase-js';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase, supabaseEnabled } from './supabase';
 
-type SendCodeOptions = {
-  /** Allow Supabase to create the user when the email is new. */
-  createUser?: boolean;
-};
-
 type AuthContextValue = {
   enabled: boolean;
   loading: boolean;
   session: Session | null;
   user: User | null;
-  signInWithPassword: (email: string, password: string) => Promise<void>;
-  /** `signed-in` means a session already exists; `confirm` means Supabase emailed a confirmation. */
-  signUpWithPassword: (email: string, password: string) => Promise<'signed-in' | 'confirm' | 'existing'>;
-  sendEmailCode: (email: string, options?: SendCodeOptions) => Promise<void>;
+  /** Sends a 6-digit sign-in / sign-up code. New emails create the account. */
+  sendEmailCode: (email: string) => Promise<void>;
   verifyEmailCode: (email: string, token: string) => Promise<void>;
+  /** Redirects to Google and back to /app. Needs the Google provider enabled in Supabase. */
+  signInWithGoogle: () => Promise<void>;
   signOut: () => Promise<void>;
   /** Deletes the signed-in user and all of their data. */
   deleteAccount: () => Promise<void>;
@@ -74,33 +69,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loading,
     session,
     user: session?.user ?? null,
-    signInWithPassword: async (email, password) => {
+    sendEmailCode: async (email) => {
       if (!supabase) return;
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) throw error;
-    },
-    signUpWithPassword: async (email, password) => {
-      if (!supabase) return 'confirm';
-      const { data, error } = await supabase.auth.signUp({ email, password });
-      if (error) throw error;
-      if (data.session) return 'signed-in';
-      // Supabase hides existing accounts by returning a user with no identities.
-      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-        return 'existing';
-      }
-      return 'confirm';
-    },
-    sendEmailCode: async (email, options) => {
-      if (!supabase) return;
+      // One door for both cases: unknown emails become accounts, known emails
+      // get signed straight back in. GoTrue hides whether the email existed.
       const { error } = await supabase.auth.signInWithOtp({
         email,
-        options: { shouldCreateUser: Boolean(options?.createUser) },
+        options: { shouldCreateUser: true },
       });
       if (error) throw error;
     },
     verifyEmailCode: async (email, token) => {
       if (!supabase) return;
       const { error } = await supabase.auth.verifyOtp({ email, token, type: 'email' });
+      if (error) throw error;
+    },
+    signInWithGoogle: async () => {
+      if (!supabase) return;
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${window.location.origin}/app`,
+          queryParams: { prompt: 'select_account' },
+        },
+      });
       if (error) throw error;
     },
     signOut: async () => {

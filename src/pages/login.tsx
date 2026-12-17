@@ -1,21 +1,24 @@
-import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole, Mail } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ForgeActionButton, type ForgePhase } from '@/components/forge-action-button';
+import { AnimatePresence, motion } from 'framer-motion';
+import { AlertCircle, ArrowLeft, ArrowRight, Compass, KeyRound, Loader2, LockKeyhole, Sparkles } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { BrandMark } from '@/components/brand';
+import { ForgeActionButton, type ForgePhase } from '@/components/forge-action-button';
+import { IslandScene } from '@/components/island-art';
+import { RedPanda } from '@/components/red-panda';
 import { applyAppMeta } from '@/public/meta';
 import { APP_SHELL_META } from '@/public/site';
 import { useAuth } from '@/lib/auth';
 
-type Mode = 'signin' | 'signup';
-type Step = 'form' | 'code' | 'confirm';
+type Step = 'email' | 'code';
+type Working = 'google' | 'send' | 'verify' | null;
 
-const MIN_PASSWORD = 6;
-const MAX_PASSWORD = 72;
-/** The route takes about a second; the lock and stamp hold long enough to read. */
-const TRAVEL_MS = 1100;
-const UNLOCK_MS = 420;
-const CHECK_MS = 650;
+/** The door animation: short, readable, and overridden by reduced motion. */
+const TRAVEL_MS = 240;
+const UNLOCK_MS = 380;
+const CHECK_MS = 560;
+const COOLDOWN_SECONDS = 60;
+const INTRO_KEY = 'memorisle:auth-intro';
 
 function delay(ms: number) {
   return new Promise<void>((resolve) => window.setTimeout(resolve, ms));
@@ -25,12 +28,11 @@ function reducedMotion() {
   return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 }
 
-/** A tiny tactile tick when a slow action starts. No-op on unsupported devices. */
 function tapFeedback() {
   try {
     navigator.vibrate?.(8);
   } catch {
-    // Vibration is a bonus, never a requirement.
+    // Haptics are a bonus, never a requirement.
   }
 }
 
@@ -40,21 +42,25 @@ function rawMessage(error: unknown) {
   return '';
 }
 
-function describeSendError(error: unknown, mode: Mode) {
+function validateEmail(value: string) {
+  if (!value) return 'Enter your email address first.';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return 'That email address does not look right.';
+  return '';
+}
+
+function describeSendError(error: unknown) {
   const text = rawMessage(error).toLowerCase();
   if (text.includes('rate limit') || text.includes('too many') || text.includes('only request this after')) {
     return 'A code was requested moments ago. Wait a minute, then try again.';
   }
-  if (text.includes('signups not allowed') || text.includes('not allowed for otp')) {
-    return mode === 'signin'
-      ? 'If an account exists for that email, a code is on its way.'
-      : 'New account creation is disabled for this Supabase project.';
+  if (text.includes('signups not allowed') || text.includes('not allowed for otp') || text.includes('signups')) {
+    return 'New account sign-up is switched off right now. Try again later or use Google.';
   }
   if (text.includes('invalid') && text.includes('email')) {
     return 'That email address does not look right. Check it and try again.';
   }
-  if (text.includes('error sending')) {
-    return 'Supabase could not deliver the email. Check the SMTP settings in your Supabase project, then try again.';
+  if (text.includes('error sending') || text.includes('smtp') || text.includes('failed to send')) {
+    return 'We could not send that email just now. Check the address or try again in a moment.';
   }
   return 'We could not send that code. Please try again.';
 }
@@ -71,111 +77,223 @@ function describeVerifyError(error: unknown) {
   return 'We could not verify that code. Please try again.';
 }
 
-function describePasswordError(error: unknown, mode: Mode) {
+function describeGoogleError(error: unknown) {
   const text = rawMessage(error).toLowerCase();
-  if (text.includes('invalid login credentials')) return 'Email or password is incorrect.';
-  if (text.includes('email not confirmed')) {
-    return 'Confirm your email before signing in. A 6-digit code will confirm it and sign you in at the same time.';
+  if (text.includes('provider') || text.includes('not enabled') || text.includes('unsupported')) {
+    return 'Google sign-in is not switched on yet. Use Continue with Email for now.';
   }
-  if (text.includes('user already registered') || text.includes('already been registered')) {
-    return 'If that email already has an account, sign in instead. Otherwise check your email to finish creating it.';
-  }
-  if (text.includes('password should be at least')) {
-    return `Use a password with at least ${MIN_PASSWORD} characters.`;
-  }
-  if (text.includes('password should contain')) {
-    return 'Use at least one lowercase letter, one uppercase letter, and one digit.';
-  }
-  if (text.includes('weak password') || text.includes('pwned') || text.includes('easy to guess')) {
-    return 'That password is too easy to guess. Try a longer, less common one.';
-  }
-  if (text.includes('rate limit') || text.includes('too many')) {
-    return 'Too many attempts. Wait a moment, then try again.';
-  }
-  if (text.includes('signups not allowed')) {
-    return 'New account creation is disabled for this Supabase project.';
-  }
-  if (text.includes('invalid') && text.includes('email')) {
-    return 'That email address does not look right. Check it and try again.';
-  }
-  return mode === 'signin'
-    ? 'We could not sign you in. Please try again.'
-    : 'We could not create that account. Please try again.';
+  return 'Google sign-in could not start. Try Continue with Email instead.';
+}
+
+function GoogleMark({ className = '' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 48 48" className={className} aria-hidden>
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
+  );
+}
+
+/** The first-visit splash: the panda walks the route, then the card slides up. */
+function RouteIntro({ onDone }: { onDone: () => void }) {
+  return (
+    <motion.div
+      key="auth-intro"
+      data-testid="auth-intro"
+      role="status"
+      aria-label="Opening Memorisle"
+      onClick={onDone}
+      className="fixed inset-0 z-[70] flex cursor-pointer flex-col items-center justify-center overflow-hidden bg-background"
+      exit={{ y: '-100%' }}
+      transition={{ duration: 0.55, ease: [0.76, 0, 0.24, 1] }}
+    >
+      <div className="atlas-grid atlas-fade pointer-events-none absolute inset-0 opacity-50" aria-hidden />
+      <div className="relative flex flex-col items-center px-6">
+        <div className="auth-intro-logo flex items-center gap-3">
+          <img
+            src="/logo-mark.png"
+            alt=""
+            aria-hidden
+            className="size-16 rounded-[18px] object-cover shadow-[0_6px_0_rgba(34,47,42,.18)]"
+          />
+          <img src="/wordmark.png" alt="Memorisle" className="h-[46px] w-auto" />
+        </div>
+        <div className="relative mt-5 h-[92px] w-[300px]">
+          <svg viewBox="0 0 300 92" className="absolute inset-0 h-full w-full" fill="none" aria-hidden>
+            <path
+              className="auth-intro-route"
+              d="M18 66 C 72 12 132 86 190 44 C 220 22 250 34 284 50"
+              stroke="#B85E3B"
+              strokeOpacity=".6"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+            />
+            <circle cx="18" cy="66" r="5" fill="#B85E3B" opacity=".75" />
+            <circle cx="284" cy="50" r="5" fill="#5C7A5E" />
+          </svg>
+          <div className="auth-intro-panda absolute left-0 top-0">
+            <RedPanda pose="walk" className="h-[64px] w-auto drop-shadow-[0_8px_10px_rgba(34,47,42,.18)]" />
+          </div>
+        </div>
+        <p className="auth-intro-tag mt-3 font-mono text-[9px] uppercase tracking-[0.2em] text-muted-foreground">
+          A field guide for your notes
+        </p>
+      </div>
+    </motion.div>
+  );
+}
+
+function AuthPoster() {
+  return (
+    <aside className="relative hidden overflow-hidden border-r-2 border-border/70 lg:flex lg:flex-col lg:justify-between">
+      <div
+        className="absolute inset-0 bg-[radial-gradient(120%_95%_at_18%_6%,hsl(var(--secondary)/.95),hsl(var(--background))_58%,hsl(var(--card))_100%)]"
+        aria-hidden
+      />
+      <div className="atlas-grid atlas-fade pointer-events-none absolute inset-0 opacity-55" aria-hidden />
+
+      <div className="relative z-10 px-12 py-10 xl:px-16">
+        <BrandMark size="md" />
+      </div>
+
+      <div className="relative z-10 px-12 xl:px-16">
+        <p className="inline-flex -rotate-2 items-center gap-2 rounded-full border-2 border-foreground/80 bg-card px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.16em] text-foreground shadow-[0_3px_0_hsl(var(--foreground))]">
+          <Compass className="size-3 text-accent" /> A calmer way to study
+        </p>
+        <h2 className="mt-6 max-w-[13ch] font-display text-[clamp(3.3rem,5.3vw,5rem)] leading-[.87] tracking-[-0.05em]">
+          Every page has a <em className="text-primary">place</em> on the map.
+        </h2>
+        <p className="mt-6 max-w-[42ch] text-[15px] leading-relaxed text-muted-foreground">
+          Drop in a PDF or a photo of your notes. Memorisle turns them into quiz-sized islands and walks you through
+          what to review next.
+        </p>
+
+        <div className="relative mt-7 h-[232px] max-w-[520px]" aria-hidden>
+          <svg viewBox="0 0 520 232" className="absolute inset-0 h-full w-full" fill="none">
+            <path
+              className="dash-flow"
+              d="M28 178 C 108 96 178 206 268 150 C 330 110 388 86 486 104"
+              stroke="#B85E3B"
+              strokeOpacity=".5"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeDasharray="5 9"
+            />
+            <circle cx="28" cy="178" r="6" fill="#B85E3B" opacity=".7" />
+            <circle cx="486" cy="104" r="6" fill="#5C7A5E" />
+          </svg>
+
+          <div className="float-soft absolute right-2 top-0 w-[196px] -rotate-3 rounded-[18px] border-2 border-border bg-card p-2 shadow-[0_6px_0_hsl(var(--border))]">
+            <IslandScene theme="meadow" showStars={false} className="h-[112px] w-full rounded-[12px]" />
+            <p className="mt-2 px-1 font-mono text-[8px] uppercase tracking-[0.14em] text-muted-foreground">
+              Cell biology · 3 zones mapped
+            </p>
+          </div>
+          <div className="float-soft float-soft-delay absolute bottom-0 left-2 w-[164px] rotate-2 rounded-[16px] border-2 border-border bg-card p-2 shadow-[0_6px_0_hsl(var(--border))]">
+            <IslandScene theme="desert" showStars={false} className="h-[90px] w-full rounded-[10px]" />
+            <p className="mt-2 px-1 font-mono text-[8px] uppercase tracking-[0.14em] text-muted-foreground">
+              Organic chemistry · 2 of 5
+            </p>
+          </div>
+          <div className="absolute left-[41%] top-[34%] w-[120px]">
+            <div className="panda-glide">
+              <RedPanda pose="walk" className="h-[92px] w-auto drop-shadow-[0_10px_12px_rgba(34,47,42,.16)]" />
+            </div>
+          </div>
+          <div className="wiggle-soft absolute left-1 top-3 rounded-[10px] border border-border bg-background px-2.5 py-1.5 font-mono text-[8px] uppercase tracking-[0.12em] text-primary shadow-sm">
+            Active recall
+          </div>
+          <div className="pop-in absolute bottom-6 right-0 rotate-[4deg] rounded-[10px] border border-accent/30 bg-accent/10 px-2.5 py-1.5 font-mono text-[8px] uppercase tracking-[0.12em] text-accent shadow-sm">
+            1 · 3 · 7 day reviews
+          </div>
+        </div>
+      </div>
+
+      <div className="relative z-10 flex flex-wrap items-center gap-x-4 gap-y-2 px-12 py-9 font-mono text-[9px] uppercase tracking-[0.14em] text-muted-foreground xl:px-16">
+        <span className="inline-flex items-center gap-1.5">
+          <LockKeyhole className="size-3" /> Private notes bucket
+        </span>
+        <span aria-hidden>·</span>
+        <span>Free to start</span>
+        <span aria-hidden>·</span>
+        <span>No passwords</span>
+      </div>
+    </aside>
+  );
 }
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const { enabled, loading, session, signInWithPassword, signUpWithPassword, sendEmailCode, verifyEmailCode } = useAuth();
-  const [mode, setMode] = useState<Mode>(searchParams.get('mode') === 'signup' ? 'signup' : 'signin');
-  const [step, setStep] = useState<Step>('form');
+  const { enabled, loading, session, sendEmailCode, verifyEmailCode, signInWithGoogle } = useAuth();
+  const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [code, setCode] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  const [working, setWorking] = useState<'password' | 'send' | 'verify' | null>(null);
+  const [working, setWorking] = useState<Working>(null);
   const [phase, setPhase] = useState<ForgePhase>('idle');
   const [cooldown, setCooldown] = useState(0);
+  const [shakeTick, setShakeTick] = useState(0);
+  const codeInputRef = useRef<HTMLInputElement>(null);
+  const [showIntro, setShowIntro] = useState(() => {
+    try {
+      return !reducedMotion() && window.sessionStorage.getItem(INTRO_KEY) !== '1';
+    } catch {
+      return false;
+    }
+  });
 
   useEffect(() => {
     applyAppMeta(APP_SHELL_META.title, APP_SHELL_META.description);
   }, []);
 
-  useEffect(() => {
-    if (session && phase === 'idle') navigate('/app', { replace: true });
-  }, [navigate, session, phase]);
+  const dismissIntro = useCallback(() => {
+    try {
+      window.sessionStorage.setItem(INTRO_KEY, '1');
+    } catch {
+      // Private mode: the intro just replays next time.
+    }
+    setShowIntro(false);
+  }, []);
 
   useEffect(() => {
-    if (cooldown <= 0) return;
+    if (!showIntro) return undefined;
+    const timer = window.setTimeout(dismissIntro, 1500);
+    const skip = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' || event.key === 'Enter' || event.key === ' ') dismissIntro();
+    };
+    window.addEventListener('keydown', skip);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('keydown', skip);
+    };
+  }, [showIntro, dismissIntro]);
+
+  useEffect(() => {
+    if (session && phase === 'idle' && working !== 'verify') navigate('/app', { replace: true });
+  }, [navigate, session, phase, working]);
+
+  useEffect(() => {
+    if (cooldown <= 0) return undefined;
     const timer = window.setTimeout(() => setCooldown((value) => value - 1), 1000);
     return () => window.clearTimeout(timer);
   }, [cooldown]);
 
-  const busy = loading || working !== null;
+  useEffect(() => {
+    if (step !== 'code') return undefined;
+    const frame = window.requestAnimationFrame(() => codeInputRef.current?.focus());
+    return () => window.cancelAnimationFrame(frame);
+  }, [step]);
 
+  const busy = loading || working !== null;
   const clearFeedback = () => {
     setNotice('');
     setError('');
   };
 
-  const changeMode = (next: Mode) => {
-    setMode(next);
-    setStep('form');
-    setPassword('');
-    setCode('');
-    setCooldown(0);
-    clearFeedback();
-  };
-
-  const goToForm = () => {
-    setStep('form');
-    setCode('');
-    setCooldown(0);
-    clearFeedback();
-  };
-
-  const validateEmail = (value: string) => {
-    if (!value) return 'Enter your email address first.';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return 'That email address does not look right.';
-    return '';
-  };
-
-  const finishEntry = async (startedAt: number) => {
-    const reduced = reducedMotion();
-    if (!reduced) {
-      const remaining = TRAVEL_MS - (performance.now() - startedAt);
-      if (remaining > 0) await delay(remaining);
-    }
-    setPhase('unlocking');
-    await delay(reduced ? 160 : UNLOCK_MS);
-    setPhase('done');
-    await delay(reduced ? 260 : CHECK_MS);
-    navigate('/app', { replace: true });
-  };
-
-  const submitPassword = async () => {
+  const sendCode = async () => {
     if (busy || !enabled) return;
     const value = email.trim().toLowerCase();
     const emailError = validateEmail(value);
@@ -183,76 +301,18 @@ export default function LoginPage() {
       setError(emailError);
       return;
     }
-    if (!password) {
-      setError('Enter your password first.');
-      return;
-    }
-    if (mode === 'signup' && password.length < MIN_PASSWORD) {
-      setError(`Use a password with at least ${MIN_PASSWORD} characters.`);
-      return;
-    }
-    if (mode === 'signup' && !(/[a-z]/.test(password) && /[A-Z]/.test(password) && /\d/.test(password))) {
-      setError('Use at least one lowercase letter, one uppercase letter, and one digit.');
-      return;
-    }
-    if (password.length > MAX_PASSWORD) {
-      setError(`Use a password with at most ${MAX_PASSWORD} characters.`);
-      return;
-    }
-
-    setWorking('password');
-    setPhase('working');
-    const startedAt = performance.now();
-    tapFeedback();
-    clearFeedback();
-    try {
-      if (mode === 'signin') {
-        await signInWithPassword(value, password);
-        setNotice('You’re in. Opening your map…');
-        await finishEntry(startedAt);
-      } else {
-        const result = await signUpWithPassword(value, password);
-        setEmail(value);
-        setPassword('');
-        if (result === 'signed-in') {
-          setNotice('Account created. Opening your map…');
-          await finishEntry(startedAt);
-        } else {
-          // 'existing' and 'confirm' land on the same step so the response
-          // cannot be used to learn whether an email is registered.
-          setStep('confirm');
-          setPhase('idle');
-        }
-      }
-    } catch (cause) {
-      setPhase('idle');
-      setError(describePasswordError(cause, mode));
-    } finally {
-      setWorking(null);
-    }
-  };
-
-  const sendCode = async (options: { fromConfirm?: boolean } = {}) => {
-    if (busy) return;
-    const value = email.trim().toLowerCase();
-    const emailError = validateEmail(value);
-    if (emailError) {
-      setError(emailError);
-      return;
-    }
-
     setWorking('send');
     tapFeedback();
     clearFeedback();
     try {
-      await sendEmailCode(value, { createUser: mode === 'signup' });
+      await sendEmailCode(value);
       setEmail(value);
       setCode('');
       setStep('code');
-      setCooldown(60);
-      if (options.fromConfirm) setNotice('Code sent. Entering it will also confirm your email.');
+      setCooldown(COOLDOWN_SECONDS);
+      setNotice(`Code sent to ${value}.`);
     } catch (cause) {
-      setError(describeSendError(cause, mode));
+      setError(describeSendError(cause));
     } finally {
       setWorking(null);
     }
@@ -264,15 +324,28 @@ export default function LoginPage() {
     tapFeedback();
     clearFeedback();
     try {
-      await sendEmailCode(email, { createUser: mode === 'signup' });
+      await sendEmailCode(email);
       setCode('');
-      setCooldown(60);
+      setCooldown(COOLDOWN_SECONDS);
       setNotice('A new code is on its way.');
     } catch (cause) {
-      setError(describeSendError(cause, mode));
+      setError(describeSendError(cause));
     } finally {
       setWorking(null);
     }
+  };
+
+  const completeEntry = async (startedAt: number) => {
+    const reduced = reducedMotion();
+    if (!reduced) {
+      const remaining = TRAVEL_MS - (performance.now() - startedAt);
+      if (remaining > 0) await delay(remaining);
+    }
+    setPhase('unlocking');
+    await delay(reduced ? 120 : UNLOCK_MS);
+    setPhase('done');
+    await delay(reduced ? 220 : CHECK_MS);
+    navigate('/app', { replace: true });
   };
 
   const verifyCode = async (candidate?: string) => {
@@ -282,7 +355,6 @@ export default function LoginPage() {
       setError('Enter the 6-digit code from your email.');
       return;
     }
-
     setWorking('verify');
     setPhase('working');
     const startedAt = performance.now();
@@ -291,12 +363,26 @@ export default function LoginPage() {
     try {
       await verifyEmailCode(email, token);
       setNotice('You’re in. Opening your map…');
-      await finishEntry(startedAt);
+      await completeEntry(startedAt);
     } catch (cause) {
       setPhase('idle');
       setError(describeVerifyError(cause));
       setCode('');
+      setShakeTick((value) => value + 1);
     } finally {
+      setWorking(null);
+    }
+  };
+
+  const continueWithGoogle = async () => {
+    if (busy || !enabled) return;
+    setWorking('google');
+    tapFeedback();
+    clearFeedback();
+    try {
+      await signInWithGoogle();
+    } catch (cause) {
+      setError(describeGoogleError(cause));
       setWorking(null);
     }
   };
@@ -308,321 +394,304 @@ export default function LoginPage() {
     if (digits.length === 6) void verifyCode(digits);
   };
 
-  const heading = mode === 'signin' ? 'Return to your map.' : 'Start your map.';
-  const eyebrow = mode === 'signin' ? 'Welcome back' : 'New here';
+  const goToEmail = () => {
+    if (working === 'verify' || phase !== 'idle') return;
+    setStep('email');
+    setCode('');
+    setCooldown(0);
+    clearFeedback();
+  };
+
+  const codeDigits = Array.from({ length: 6 }, (_, index) => code[index] ?? '');
+  const verifying = working === 'verify' || phase !== 'idle';
 
   return (
-    <div className="min-h-[100dvh] bg-background">
-      <div className="mx-auto flex min-h-[100dvh] max-w-[1200px] flex-col lg:flex-row">
-        <div className="hidden flex-1 flex-col justify-between px-6 py-7 sm:px-12 lg:flex lg:px-16">
-          <div>
-            <BrandMark size="md" />
-            <div className="mt-24 max-w-md lg:mt-32">
-              <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">
-                A calmer way to study
-              </p>
-              <h1 className="font-display text-6xl leading-[.9] tracking-[-0.05em] sm:text-7xl">
-                Make your<br />
-                <em className="text-primary">progress</em>
-                <br />visible.
-              </h1>
-              <p className="mt-7 max-w-sm text-sm leading-relaxed text-muted-foreground">
-                Turn the notes you already own into a personal map of ideas. Pick up exactly where you left off.
-              </p>
-            </div>
-          </div>
-          <p className="mt-16 text-xs text-muted-foreground">Private by design. Focused by default.</p>
-        </div>
+    <div className="relative min-h-[100dvh] overflow-hidden bg-background">
+      <div
+        className="pointer-events-none absolute -left-24 top-10 size-72 rounded-full bg-secondary/50 blur-3xl"
+        aria-hidden
+      />
+      <div
+        className="pointer-events-none absolute -right-20 bottom-0 size-80 rounded-full bg-primary/10 blur-3xl"
+        aria-hidden
+      />
 
-        <div className="flex w-full flex-1 items-center bg-sidebar px-6 py-16 text-sidebar-foreground sm:px-12 lg:w-[46%] lg:flex-none lg:px-16">
-          <div className="w-full max-w-sm">
-            <BrandMark size="md" tone="light" className="mb-10 lg:hidden" />
+      <div className="relative mx-auto grid min-h-[100dvh] w-full max-w-[1260px] lg:grid-cols-[1.04fr_.96fr]">
+        <AuthPoster />
 
-            {step === 'form' && (
-              <>
-                <div
-                  role="group"
-                  aria-label="Account access"
-                  className="mb-8 grid grid-cols-2 gap-1 rounded-full border border-sidebar-border/70 bg-sidebar-foreground/[0.04] p-1"
-                >
-                  {([
-                    ['signin', 'Sign in'],
-                    ['signup', 'Create account'],
-                  ] as const).map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => changeMode(value)}
-                      aria-pressed={mode === value}
-                      data-testid={`tab-${value}`}
-                      className={`rounded-full px-3 py-2 text-xs font-semibold transition-colors ${
-                        mode === value
-                          ? 'bg-sidebar-primary text-sidebar-primary-foreground'
-                          : 'text-sidebar-foreground/60 hover:text-sidebar-foreground'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-
-                <p className="mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-sidebar-foreground/50">
-                  {eyebrow}
-                </p>
-                <h2 className="mb-4 font-display text-4xl tracking-tight">{heading}</h2>
-                <p className="mb-8 text-sm leading-relaxed text-sidebar-foreground/60">
-                  {!enabled
-                    ? 'Add the Supabase URL and anon key to enable secure sign-in.'
-                    : mode === 'signin'
-                      ? 'Sign in with your password, or use a one-time code if you’d rather not type one.'
-                      : 'Create a password, or skip it and sign up with a one-time email code.'}
-                </p>
-
-                <form
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void submitPassword();
-                  }}
-                  onKeyDown={(event) => {
-                    // The entry button is a phase button, not a submit button, so restore
-                    // Enter-to-submit for the two-field form without a native submit.
-                    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
-                    if ((event.target as HTMLElement).tagName !== 'INPUT') return;
-                    event.preventDefault();
-                    void submitPassword();
-                  }}
-                  noValidate
-                >
-                  <label htmlFor="login-email" className="mb-2 block text-xs text-sidebar-foreground/60">
-                    Email address
-                  </label>
-                  <input
-                    id="login-email"
-                    type="email"
-                    required
-                    autoComplete="email"
-                    disabled={busy || !enabled}
-                    value={email}
-                    onChange={(event) => {
-                      setEmail(event.target.value);
-                      setError('');
-                    }}
-                    data-testid="input-login-email"
-                    placeholder="you@example.com"
-                    className="mb-4 w-full border-b border-sidebar-border bg-transparent py-3 text-sm outline-none placeholder:text-sidebar-foreground/30 focus:border-sidebar-primary disabled:opacity-50"
-                  />
-
-                  <label htmlFor="login-password" className="mb-2 block text-xs text-sidebar-foreground/60">
-                    Password
-                  </label>
-                  <div className="relative mb-4">
-                    <input
-                      id="login-password"
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-                      maxLength={MAX_PASSWORD}
-                      disabled={busy || !enabled}
-                      value={password}
-                      onChange={(event) => {
-                        setPassword(event.target.value);
-                        setError('');
-                      }}
-                      data-testid="input-login-password"
-                      placeholder={mode === 'signup' ? `At least ${MIN_PASSWORD} characters` : 'Your password'}
-                      className="w-full border-b border-sidebar-border bg-transparent py-3 pr-10 text-sm outline-none placeholder:text-sidebar-foreground/30 focus:border-sidebar-primary disabled:opacity-50"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((value) => !value)}
-                      aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      className="absolute inset-y-0 right-0 grid w-10 place-items-center text-sidebar-foreground/40 transition-colors hover:text-sidebar-foreground"
-                    >
-                      {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                    </button>
-                  </div>
-
-                  <ForgeActionButton
-                    phase={phase}
-                    onClick={() => void submitPassword()}
-                    disabled={busy || !enabled}
-                    testId="button-login"
-                    marker="entry"
-                    workingLabel={mode === 'signin' ? 'Tracing your route' : 'Starting your map'}
-                    doneLabel={mode === 'signin' ? 'You’re in' : 'Map started'}
-                    className="mt-2"
-                    idle={
-                      !enabled ? (
-                        'Supabase setup required'
-                      ) : mode === 'signin' ? (
-                        <>
-                          Sign in <ArrowRight className="size-4" />
-                        </>
-                      ) : (
-                        <>
-                          Create account <ArrowRight className="size-4" />
-                        </>
-                      )
-                    }
-                  />
-                </form>
-
-                <div className="my-6 flex items-center gap-3 text-[11px] uppercase tracking-[0.14em] text-sidebar-foreground/30">
-                  <span className="h-px flex-1 bg-sidebar-border/70" />
-                  or
-                  <span className="h-px flex-1 bg-sidebar-border/70" />
-                </div>
-
-                <ForgeActionButton
-                  phase={working === 'send' ? 'working' : 'idle'}
-                  onClick={() => void sendCode()}
-                  disabled={busy || !enabled}
-                  testId="button-use-code"
-                  tone="sidebar-outline"
-                  workingLabel="Sending the code"
-                  idle={
-                    <>
-                      <Mail className="size-4" />
-                      {mode === 'signin' ? 'Email me a 6-digit code' : 'Sign up with a 6-digit code'}
-                    </>
-                  }
+        <div className="flex items-center justify-center px-5 py-12 sm:px-8 lg:px-10">
+          <div className="relative w-full max-w-[460px]">
+            {/* The panda host peeks over the card on larger screens. */}
+            <div className="pointer-events-none absolute -top-[86px] right-8 hidden select-none sm:block" aria-hidden>
+              <div className="float-soft">
+                <RedPanda
+                  pose={step === 'code' ? 'rest' : 'cheer'}
+                  className="h-[96px] w-auto drop-shadow-[0_10px_12px_rgba(34,47,42,.18)]"
                 />
-                <p className="mt-3 text-center text-[11px] text-sidebar-foreground/40">
-                  {mode === 'signin'
-                    ? 'Forgotten your password? The code gets you in without it.'
-                    : 'No password to remember. The code confirms your email too.'}
-                </p>
-              </>
-            )}
-
-            {step === 'confirm' && (
-              <>
-                <p className="mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-sidebar-foreground/50">
-                  Almost there
-                </p>
-                <h2 className="mb-4 font-display text-4xl tracking-tight">Confirm your email.</h2>
-                <p className="mb-8 text-sm leading-relaxed text-sidebar-foreground/60">
-                  Check your email to finish setting up your account. If you already have one, sign in instead and
-                  we can email you a 6-digit code.
-                </p>
-                <ForgeActionButton
-                  phase={working === 'send' ? 'working' : 'idle'}
-                  onClick={() => void sendCode({ fromConfirm: true })}
-                  disabled={busy}
-                  testId="button-send-code"
-                  tone="sidebar"
-                  workingLabel="Sending the code"
-                  idle={
-                    <>
-                      <Mail className="size-4" /> Email me a 6-digit code
-                    </>
-                  }
-                />
-                <button
-                  type="button"
-                  onClick={goToForm}
-                  className="mt-6 inline-flex items-center gap-1.5 text-xs font-semibold text-sidebar-foreground/55 transition-colors hover:text-sidebar-foreground"
-                >
-                  <ArrowLeft className="size-3.5" /> Back to sign in
-                </button>
-              </>
-            )}
-
-            {step === 'code' && (
-              <>
-                <button
-                  type="button"
-                  onClick={goToForm}
-                  className="mb-8 inline-flex items-center gap-1.5 text-xs font-semibold text-sidebar-foreground/55 transition-colors hover:text-sidebar-foreground"
-                >
-                  <ArrowLeft className="size-3.5" /> Use a different email
-                </button>
-
-                <p className="mb-3 text-xs font-semibold uppercase tracking-[0.16em] text-sidebar-foreground/50">
-                  Check your inbox
-                </p>
-                <h2 className="mb-4 font-display text-4xl tracking-tight">Enter your code.</h2>
-                <p className="mb-8 text-sm leading-relaxed text-sidebar-foreground/60">
-                  We sent a 6-digit code to <span className="font-semibold text-sidebar-foreground">{email}</span>. It
-                  expires in about an hour.
-                </p>
-
-                <form
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void verifyCode();
-                  }}
-                >
-                  <label htmlFor="login-code" className="mb-2 block text-xs text-sidebar-foreground/60">
-                    6-digit code
-                  </label>
-                  <input
-                    id="login-code"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    pattern="[0-9]*"
-                    maxLength={6}
-                    disabled={working === 'verify'}
-                    value={code}
-                    onChange={(event) => handleCodeChange(event.target.value)}
-                    data-testid="input-login-code"
-                    data-text-size
-                    placeholder="000000"
-                    aria-describedby="code-hint"
-                    className="mb-4 w-full rounded-2xl border border-sidebar-border bg-sidebar-foreground/[0.06] py-4 text-center font-mono text-2xl tracking-[0.5em] outline-none placeholder:text-sidebar-foreground/20 focus:border-sidebar-primary disabled:opacity-60"
-                  />
-                  <p id="code-hint" className="mb-4 text-xs text-sidebar-foreground/45">
-                    Paste the code or type the six digits — we’ll verify it automatically.
-                  </p>
-                  <ForgeActionButton
-                    phase={phase}
-                    onClick={() => void verifyCode()}
-                    disabled={working === 'verify' || code.length !== 6}
-                    testId="button-verify-code"
-                    marker="entry"
-                    workingLabel="Checking the seal"
-                    idle={
-                      <>
-                        Verify and enter <KeyRound className="size-4" />
-                      </>
-                    }
-                  />
-                </form>
-
-                <div className="mt-4 flex items-center justify-between gap-3 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => void resendCode()}
-                    disabled={cooldown > 0 || busy}
-                    data-testid="button-resend-code"
-                    data-busy={working === 'send'}
-                    className="btn-forge font-semibold text-sidebar-foreground/65 transition-colors hover:text-sidebar-foreground disabled:opacity-50"
-                  >
-                    {cooldown > 0 ? `Resend in ${cooldown}s` : working === 'send' ? 'Sending…' : 'Resend code'}
-                  </button>
-                  <span className="text-sidebar-foreground/35">Code expires in 1 hour</span>
-                </div>
-              </>
-            )}
-
-            {notice && !error && (
-              <p role="status" className="mt-4 text-xs text-sidebar-primary">
-                {notice}
-              </p>
-            )}
-            {error && (
-              <div role="alert" className="mt-4 text-xs text-red-300">
-                <p>{error}</p>
               </div>
-            )}
-
-            <div className="mt-8 flex items-center gap-2 text-xs text-sidebar-foreground/45">
-              <LockKeyhole className="size-3.5" /> Your study space stays yours.
             </div>
+
+            <div className="relative rounded-[30px] border-2 border-border bg-card p-6 shadow-[0_8px_0_hsl(var(--border)/.75),0_34px_70px_-44px_rgba(34,47,42,.55)] sm:p-9">
+              <BrandMark size="md" className="mb-8 lg:hidden" />
+
+              <AnimatePresence mode="wait" initial={false}>
+                {step === 'email' ? (
+                  <motion.div
+                    key="email"
+                    initial={{ opacity: 0, x: 16 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -16 }}
+                    transition={{ duration: 0.22, ease: 'easeOut' }}
+                  >
+                    <p className="field-label text-accent">Step 1 of 2 · Email</p>
+                    <h1 className="mt-3 font-display text-[clamp(2.4rem,5vw,3.15rem)] leading-[.94] tracking-[-0.045em]">
+                      Where should we send your <em className="text-primary">code?</em>
+                    </h1>
+                    <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
+                      One code signs you in — or starts your map if you’re new. No password to remember.
+                    </p>
+
+                    <div className="mt-7 space-y-4">
+                      <button
+                        type="button"
+                        onClick={() => void continueWithGoogle()}
+                        disabled={busy || !enabled}
+                        data-testid="button-continue-google"
+                        data-busy={working === 'google'}
+                        className="btn-pop btn-pop-light min-h-[54px] w-full px-5 text-sm font-semibold"
+                      >
+                        {working === 'google' ? (
+                          <>
+                            <Loader2 className="size-4 animate-spin" /> Taking you to Google…
+                          </>
+                        ) : (
+                          <>
+                            <GoogleMark className="size-[18px]" /> Continue with Google
+                          </>
+                        )}
+                      </button>
+
+                      <div className="flex items-center gap-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/70">
+                        <span className="h-px flex-1 bg-border" />
+                        or use email
+                        <span className="h-px flex-1 bg-border" />
+                      </div>
+
+                      <form
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          void sendCode();
+                        }}
+                        noValidate
+                      >
+                        <label htmlFor="login-email" className="mb-2 block text-xs font-semibold text-foreground/70">
+                          Email address
+                        </label>
+                        <input
+                          id="login-email"
+                          type="email"
+                          required
+                          autoComplete="email"
+                          disabled={busy || !enabled}
+                          value={email}
+                          onChange={(event) => {
+                            setEmail(event.target.value);
+                            clearFeedback();
+                          }}
+                          data-testid="input-login-email"
+                          placeholder="you@example.com"
+                          className="mb-3 w-full rounded-2xl border-2 border-border bg-background px-4 py-3.5 text-base outline-none transition-colors placeholder:text-muted-foreground/45 focus:border-primary disabled:opacity-50"
+                        />
+                        <button
+                          type="submit"
+                          disabled={busy || !enabled}
+                          data-testid="button-continue-email"
+                          data-busy={working === 'send'}
+                          className="btn-pop min-h-[54px] w-full px-6 text-sm font-semibold"
+                        >
+                          {working === 'send' ? (
+                            <>
+                              <Loader2 className="size-4 animate-spin" /> Sending your code…
+                            </>
+                          ) : (
+                            <>
+                              Continue with Email <ArrowRight className="btn-pop-arrow size-4" />
+                            </>
+                          )}
+                        </button>
+                      </form>
+                    </div>
+
+                    <p className="mt-5 text-center text-[11px] leading-relaxed text-muted-foreground">
+                      By continuing you agree to our{' '}
+                      <a href="/terms" target="_blank" rel="noreferrer" className="font-semibold underline underline-offset-2 hover:text-foreground">
+                        Terms
+                      </a>{' '}
+                      and{' '}
+                      <a href="/privacy" target="_blank" rel="noreferrer" className="font-semibold underline underline-offset-2 hover:text-foreground">
+                        Privacy Policy
+                      </a>
+                      .
+                    </p>
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="code"
+                    initial={{ opacity: 0, x: 16 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: -16 }}
+                    transition={{ duration: 0.22, ease: 'easeOut' }}
+                  >
+                    <button
+                      type="button"
+                      onClick={goToEmail}
+                      disabled={verifying}
+                      data-testid="button-change-email"
+                      className="mb-6 inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+                    >
+                      <ArrowLeft className="size-3.5" /> Use a different email
+                    </button>
+
+                    <p className="field-label text-accent">Step 2 of 2 · Check your inbox</p>
+                    <h1 className="mt-3 font-display text-[clamp(2.4rem,5vw,3.15rem)] leading-[.94] tracking-[-0.045em]">
+                      Check your <em className="text-primary">inbox.</em>
+                    </h1>
+                    <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
+                      We sent a 6-digit code to <span className="font-semibold text-foreground">{email}</span>. New here?
+                      Verifying creates your account and first map. Returning? It takes you straight back.
+                    </p>
+
+                    <form
+                      className="mt-7"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void verifyCode();
+                      }}
+                    >
+                      <div className="mb-2 flex items-center justify-between gap-3">
+                        <label htmlFor="login-code" className="text-xs font-semibold text-foreground/70">
+                          6-digit code
+                        </label>
+                        <span className="inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground/70">
+                          <KeyRound className="size-3" /> Expires in 1 hour
+                        </span>
+                      </div>
+
+                      <div className="relative rounded-[18px] focus-within:ring-4 focus-within:ring-primary/10">
+                        <div key={shakeTick} className={`flex items-stretch gap-2 ${shakeTick > 0 ? 'shake-x' : ''}`} aria-hidden>
+                          {codeDigits.map((digit, index) => {
+                            const active = index === code.length && !verifying;
+                            return (
+                              <span
+                                key={index}
+                                className={`grid h-[58px] flex-1 place-items-center rounded-[14px] border-2 font-mono text-2xl font-medium transition-all ${
+                                  digit
+                                    ? 'border-primary bg-background text-foreground'
+                                    : active
+                                      ? 'border-primary/70 bg-background text-muted-foreground/40'
+                                      : 'border-border bg-background/70 text-muted-foreground/30'
+                                }`}
+                              >
+                                {digit || '·'}
+                              </span>
+                            );
+                          })}
+                        </div>
+                        <input
+                          ref={codeInputRef}
+                          id="login-code"
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          pattern="[0-9]*"
+                          maxLength={6}
+                          disabled={verifying}
+                          value={code}
+                          onChange={(event) => handleCodeChange(event.target.value)}
+                          data-testid="input-login-code"
+                          data-text-size
+                          aria-describedby="code-hint"
+                          className="absolute inset-0 h-full w-full cursor-text rounded-[14px] bg-transparent text-center font-mono text-2xl tracking-[0.5em] text-transparent opacity-0 outline-none disabled:cursor-wait"
+                        />
+                      </div>
+                      <p id="code-hint" className="mt-2 text-xs text-muted-foreground">
+                        Type or paste the six digits — we’ll check them automatically.
+                      </p>
+
+                      <ForgeActionButton
+                        phase={phase}
+                        onClick={() => void verifyCode()}
+                        disabled={verifying || code.length !== 6}
+                        testId="button-verify-code"
+                        marker="entry"
+                        workingLabel="Checking the seal"
+                        unlockLabel="Map unlocked"
+                        doneLabel="You’re in"
+                        className="mt-5"
+                        idle={
+                          <>
+                            Verify &amp; open my map <KeyRound className="size-4" />
+                          </>
+                        }
+                      />
+                    </form>
+
+                    <div className="mt-4 flex items-center justify-between gap-3 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => void resendCode()}
+                        disabled={cooldown > 0 || busy}
+                        data-testid="button-resend-code"
+                        data-busy={working === 'send'}
+                        className="font-semibold text-primary transition-colors hover:text-accent disabled:opacity-50"
+                      >
+                        {cooldown > 0
+                          ? `Resend in ${cooldown}s`
+                          : working === 'send'
+                            ? 'Sending…'
+                            : 'Resend code'}
+                      </button>
+                      <span className="text-muted-foreground/70">Didn’t get it? Check spam too.</span>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {!enabled && (
+                <p role="alert" className="mt-5 rounded-xl border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive">
+                  Add the Supabase URL and anon key to enable secure sign-in.
+                </p>
+              )}
+
+              {notice && !error && (
+                <p
+                  role="status"
+                  data-testid="text-login-notice"
+                  className="mt-4 flex items-start gap-2 rounded-xl bg-primary/10 px-3 py-2 text-xs leading-relaxed text-primary"
+                >
+                  <Sparkles className="mt-0.5 size-3.5 shrink-0" /> {notice}
+                </p>
+              )}
+              {error && (
+                <div
+                  role="alert"
+                  data-testid="text-login-error"
+                  className="mt-4 flex items-start gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive"
+                >
+                  <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+                  <p>{error}</p>
+                </div>
+              )}
+            </div>
+
+            <p className="mt-6 flex items-center justify-center gap-1.5 text-center font-mono text-[9px] uppercase tracking-[0.16em] text-muted-foreground/80">
+              <LockKeyhole className="size-3" /> Your study space stays yours
+            </p>
           </div>
         </div>
       </div>
+
+      <AnimatePresence>{showIntro && <RouteIntro key="intro" onDone={dismissIntro} />}</AnimatePresence>
     </div>
   );
 }

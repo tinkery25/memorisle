@@ -103,20 +103,30 @@ dev site before a session.
    There is no seed step. The `documents` Storage bucket, RLS policies, auth
    trigger and RPCs are created by the migrations. Sign up on the dev site to
    create the first test learner.
-3. **Authentication -> Providers -> Email**: enable Email. For fast testing,
-   turn **Confirm email** off; use a real SMTP provider before inviting anyone.
-   Enable **magic links / email OTP** with length `6` only if you use the code
-   path, and put `{{ .Token }}` in the **Magic Link** template
-   (`supabase/templates/magic-link.html`).
-4. **Authentication -> Settings**: minimum password length `6`, requirements
-   **lowercase, uppercase letters and digits** (the app enforces the same).
-   Set rate limits for sign-up, sign-in, token verification and email sends.
-   Do not enable CAPTCHA until the client sends a `captchaToken`.
-5. **Authentication -> URL Configuration**: Site URL
+3. **Authentication -> Providers -> Email**: enable Email and **magic links /
+   email OTP** with length `6`; put `{{ .Token }}` in the **Magic Link**
+   template (`supabase/templates/magic-link.html`). The login screen is
+   passwordless: an email code signs in or creates the account on first
+   verification.
+4. **Authentication -> Emails -> SMTP**: add Resend (host `smtp.resend.com`,
+   port `465` or `587`, username `resend`, password = Resend API key, sender
+   on a verified domain). Supabase's built-in mailer only reaches team
+   members.
+5. **Authentication -> Settings**: set rate limits for token verification and
+   email sends (Supabase enforces them). Do not enable CAPTCHA until the
+   client sends a `captchaToken`.
+6. **Authentication -> URL Configuration**: Site URL
    `https://dev.memorisle.com`, redirect URLs
    `https://dev.memorisle.com/**` and `http://localhost:5173/**`.
    Production uses `https://memorisle.com` and the same localhost entry.
-6. Edge Function secrets and deploy, using the **dev** project ref:
+   Google OAuth returns to `/app`, so both origins are already covered by the
+   wildcard entries.
+7. **Continue with Google** (optional until the provider is ready): in Google
+   Cloud Console create a Web application OAuth client with redirect URI
+   `https://<PROJECT_REF>.supabase.co/auth/v1/callback`, then enable Google in
+   **Authentication -> Providers -> Google** and paste the Client ID/Secret.
+   The button is already wired on `/login`.
+8. Edge Function secrets and deploy, using the **dev** project ref:
    ```powershell
    npx supabase@latest link --project-ref <DEV_PROJECT_REF>
    npx supabase@latest secrets set GEMINI_API_KEY=<key> --project-ref <DEV_PROJECT_REF>

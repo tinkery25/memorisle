@@ -13,9 +13,11 @@ import {
   UploadCloud,
   X,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { IslandScene } from '@/components/island-art';
+import { Confetti } from '@/components/celebration';
 import { RedPanda } from '@/components/red-panda';
 import { HOW_IT_WORKS, LANDING_FAQS } from '../site';
 import { SectionHeading } from '../public-layout';
@@ -86,6 +88,7 @@ function ExampleMap() {
         <div className="relative mt-1 flex justify-center">
           <svg viewBox="0 0 180 92" className="hero-route h-[74px] w-[180px] overflow-visible" aria-hidden fill="none">
             <path
+              className="dash-flow"
               d="M14 20 C 44 76 118 76 164 24"
               stroke="#B85E3B"
               strokeOpacity=".6"
@@ -96,8 +99,10 @@ function ExampleMap() {
             <circle cx="14" cy="20" r="3.5" fill="#B85E3B" opacity=".7" />
             <circle cx="164" cy="24" r="3.5" fill="#B85E3B" opacity=".7" />
           </svg>
-          <div className="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2">
-            <RedPanda pose="walk" className="h-[106px] w-auto drop-shadow-[0_12px_18px_rgba(34,47,42,.18)]" />
+          <div className="pointer-events-none absolute left-1/2 top-2 -translate-x-1/2">
+            <div className="panda-glide">
+              <RedPanda pose="walk" className="h-[98px] w-auto drop-shadow-[0_12px_18px_rgba(34,47,42,.18)]" />
+            </div>
           </div>
         </div>
 
@@ -111,14 +116,21 @@ function ExampleMap() {
         </div>
       </div>
 
-      <div className="absolute -right-3 top-28 hidden rotate-3 rounded-[10px] border border-border bg-background px-3 py-2 shadow-sm sm:block">
-        <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-primary">+45 XP</span>
-        <span className="ml-2 text-[10px] text-muted-foreground">zone cleared</span>
+      <Sparkles className="float-soft pointer-events-none absolute -left-5 top-10 size-7 text-accent/70" aria-hidden />
+      <Sparkles className="float-soft float-soft-delay pointer-events-none absolute -right-4 top-52 size-6 text-primary/50" aria-hidden />
+
+      <div className="pointer-events-none absolute -right-3 top-28 hidden sm:block">
+        <div className="float-soft rotate-3 rounded-[10px] border border-border bg-background px-3 py-2 shadow-sm">
+          <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-primary">+45 XP</span>
+          <span className="ml-2 text-[10px] text-muted-foreground">zone cleared</span>
+        </div>
       </div>
-      <div className="absolute -left-4 bottom-24 hidden -rotate-3 rounded-[10px] border border-accent/30 bg-accent/10 px-3 py-2 shadow-sm sm:block">
-        <span className="inline-flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-accent">
-          <CalendarCheck2 className="size-3" /> Review due
-        </span>
+      <div className="pointer-events-none absolute -left-4 bottom-24 hidden sm:block">
+        <div className="float-soft float-soft-delay -rotate-3 rounded-[10px] border border-accent/30 bg-accent/10 px-3 py-2 shadow-sm">
+          <span className="inline-flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.12em] text-accent">
+            <CalendarCheck2 className="size-3" /> Review due
+          </span>
+        </div>
       </div>
     </div>
   );
@@ -134,7 +146,7 @@ function HowItWorks() {
   return (
     <section id="how-it-works" className="scroll-mt-24 border-y border-border/70 bg-card/35">
       <div className="mx-auto w-full max-w-[1180px] px-5 py-20 sm:px-8 sm:py-24">
-        <div className="grid gap-8 lg:grid-cols-[.95fr_1.05fr] lg:items-end">
+        <div className="reveal grid gap-8 lg:grid-cols-[.95fr_1.05fr] lg:items-end">
           <SectionHeading
             eyebrow="The route"
             title={
@@ -156,13 +168,13 @@ function HowItWorks() {
             return (
               <li
                 key={step.step}
-                className="group relative rounded-[16px] border border-border/85 bg-card p-5 transition-transform duration-300 hover:-translate-y-1"
+                className="reveal group relative rounded-[18px] border-2 border-border/80 bg-card p-5 shadow-[0_5px_0_hsl(var(--border)/.7)] transition-all duration-300 hover:-translate-y-1.5 hover:border-primary/45 hover:shadow-[0_9px_0_hsl(var(--border)/.7)]"
               >
                 <div className="mb-5 flex items-center justify-between">
-                  <span className="relative z-10 grid size-[46px] place-items-center rounded-full border border-primary/25 bg-background text-primary">
+                  <span className="relative z-10 grid size-[46px] place-items-center rounded-full border-2 border-primary/25 bg-background text-primary transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110">
                     <Icon className="size-5" strokeWidth={1.8} />
                   </span>
-                  <span className="font-display text-3xl italic text-accent/65">{step.step}</span>
+                  <span className="font-display text-4xl italic text-accent/70 transition-transform duration-300 group-hover:rotate-6">{step.step}</span>
                 </div>
                 <h3 className="text-[15px] font-semibold tracking-tight">{step.title}</h3>
                 <p className="mt-2.5 text-[13px] leading-relaxed text-muted-foreground">{step.text}</p>
@@ -331,7 +343,7 @@ function WhyItSticks() {
   return (
     <section id="why-it-sticks" className="scroll-mt-24">
       <div className="mx-auto w-full max-w-[1180px] px-5 py-20 sm:px-8 sm:py-24">
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+        <div className="reveal flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <SectionHeading
             eyebrow="Why it sticks"
             title={
@@ -349,7 +361,7 @@ function WhyItSticks() {
         </div>
 
         <div className="mt-12 grid gap-4 lg:grid-cols-12">
-          <article className="rounded-[20px] border border-border/85 bg-card p-6 lg:col-span-7 sm:p-7">
+          <article className="reveal-soft rounded-[20px] border-2 border-border/80 bg-card p-6 shadow-[0_4px_0_hsl(var(--border)/.55)] transition-transform duration-300 hover:-translate-y-1 lg:col-span-7 sm:p-7">
             <div className="flex items-center gap-2 text-primary">
               <MapIcon className="size-4" strokeWidth={1.8} />
               <span className="font-mono text-[9px] uppercase tracking-[0.16em]">The map</span>
@@ -362,7 +374,7 @@ function WhyItSticks() {
             <TrailIllustration />
           </article>
 
-          <article className="rounded-[20px] border border-border/85 bg-card p-6 lg:col-span-5 sm:p-7">
+          <article className="reveal-soft rounded-[20px] border-2 border-border/80 bg-card p-6 shadow-[0_4px_0_hsl(var(--border)/.55)] transition-transform duration-300 hover:-translate-y-1 lg:col-span-5 sm:p-7">
             <div className="flex items-center gap-2 text-accent">
               <Sparkles className="size-4" strokeWidth={1.8} />
               <span className="font-mono text-[9px] uppercase tracking-[0.16em]">Active recall</span>
@@ -375,7 +387,7 @@ function WhyItSticks() {
             <QuizSnippet />
           </article>
 
-          <article className="rounded-[20px] border border-border/85 bg-card p-6 sm:p-7 lg:col-span-4">
+          <article className="reveal-soft rounded-[20px] border-2 border-border/80 bg-card p-6 shadow-[0_4px_0_hsl(var(--border)/.55)] transition-transform duration-300 hover:-translate-y-1 sm:p-7 lg:col-span-4">
             <div className="flex items-center gap-2 text-primary">
               <CalendarCheck2 className="size-4" strokeWidth={1.8} />
               <span className="font-mono text-[9px] uppercase tracking-[0.16em]">Spaced review</span>
@@ -384,7 +396,7 @@ function WhyItSticks() {
             <ReviewTimeline />
           </article>
 
-          <article className="rounded-[20px] border border-border/85 bg-card p-6 sm:p-7 lg:col-span-4">
+          <article className="reveal-soft rounded-[20px] border-2 border-border/80 bg-card p-6 shadow-[0_4px_0_hsl(var(--border)/.55)] transition-transform duration-300 hover:-translate-y-1 sm:p-7 lg:col-span-4">
             <div className="flex items-center gap-2 text-accent">
               <ScanText className="size-4" strokeWidth={1.8} />
               <span className="font-mono text-[9px] uppercase tracking-[0.16em]">Your handwriting</span>
@@ -393,7 +405,7 @@ function WhyItSticks() {
             <HandwritingSnippet />
           </article>
 
-          <article className="rounded-[20px] border border-border/85 bg-card p-6 sm:p-7 lg:col-span-4">
+          <article className="reveal-soft rounded-[20px] border-2 border-border/80 bg-card p-6 shadow-[0_4px_0_hsl(var(--border)/.55)] transition-transform duration-300 hover:-translate-y-1 sm:p-7 lg:col-span-4">
             <div className="flex items-center gap-2 text-primary">
               <Flame className="size-4" strokeWidth={1.8} />
               <span className="font-mono text-[9px] uppercase tracking-[0.16em]">A human pace</span>
@@ -455,6 +467,7 @@ function SampleQuiz() {
   const [selected, setSelected] = useState<number | null>(null);
   const [correctCount, setCorrectCount] = useState(0);
   const [finished, setFinished] = useState(false);
+  const [burst, setBurst] = useState(0);
   const question = SAMPLE_QUESTIONS[questionIndex];
   const answered = selected !== null;
   const selectedCorrect = selected === question.correctIndex;
@@ -462,7 +475,10 @@ function SampleQuiz() {
   const choose = (index: number) => {
     if (answered) return;
     setSelected(index);
-    if (index === question.correctIndex) setCorrectCount((value) => value + 1);
+    if (index === question.correctIndex) {
+      setCorrectCount((value) => value + 1);
+      setBurst((value) => value + 1);
+    }
   };
 
   const next = () => {
@@ -479,7 +495,20 @@ function SampleQuiz() {
     setSelected(null);
     setCorrectCount(0);
     setFinished(false);
+    setBurst(0);
   };
+
+  const pandaPose = finished ? 'dance' : answered ? (selectedCorrect ? 'cheer' : 'lost') : 'rest';
+  const pandaKey = `${finished ? 'done' : questionIndex}-${answered ? (selectedCorrect ? 'right' : 'wrong') : 'idle'}`;
+  const pandaLine = finished
+    ? correctCount === SAMPLE_QUESTIONS.length
+      ? 'Flawless. The panda is dancing.'
+      : 'Every miss just booked a future review.'
+    : answered
+      ? selectedCorrect
+        ? 'That is it — the idea stuck.'
+        : 'Not quite. Now you know what to review.'
+      : 'The panda is waiting for your pick.';
 
   return (
     <section id="sample-quiz" className="scroll-mt-24 bg-sidebar text-sidebar-foreground">
@@ -511,17 +540,22 @@ function SampleQuiz() {
               </li>
             ))}
           </ul>
-          <div className="mt-8 hidden items-end gap-2 lg:flex">
-            <RedPanda pose="cheer" className="h-24 w-auto" />
-            <p className="mb-2 max-w-[18ch] font-mono text-[9px] uppercase leading-relaxed tracking-[0.12em] text-sidebar-foreground/40">
-              The panda is rooting for you
+          <div className="mt-8 hidden items-end gap-3 lg:flex">
+            <RedPanda key={pandaKey} pose={pandaPose} className="h-24 w-auto" />
+            <p className="mb-2 max-w-[20ch] font-mono text-[9px] uppercase leading-relaxed tracking-[0.12em] text-sidebar-foreground/45">
+              {pandaLine}
             </p>
           </div>
         </div>
 
-        <div className="rounded-[26px] border border-sidebar-border/80 bg-background p-5 text-foreground shadow-[0_30px_80px_-44px_rgba(0,0,0,.55)] sm:p-7" data-testid="sample-quiz">
+        <div
+          className="relative overflow-hidden rounded-[26px] border-2 border-sidebar-border/70 bg-background p-5 text-foreground shadow-[0_9px_0_rgba(0,0,0,.22),0_30px_80px_-44px_rgba(0,0,0,.55)] sm:p-7"
+          data-testid="sample-quiz"
+        >
+          {burst > 0 && selectedCorrect && <Confetti key={`burst-${burst}`} pieces={18} />}
           {finished ? (
-            <div className="min-h-[390px]">
+            <div className="pop-in relative z-10 min-h-[390px]">
+              {correctCount === SAMPLE_QUESTIONS.length && <Confetti key="perfect-sample" pieces={26} />}
               <p className="field-label">Sample complete</p>
               <h3 className="mt-3 font-display text-[36px] leading-[1.02] tracking-[-0.04em]">
                 You got {correctCount} of {SAMPLE_QUESTIONS.length}.
@@ -531,15 +565,15 @@ function SampleQuiz() {
               </p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <Link
-                  to="/login?mode=signup"
-                  className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition-transform hover:-translate-y-0.5"
+                  to="/login"
+                  className="btn-pop px-5 py-3 text-sm font-semibold"
                 >
-                  Start your own map <ArrowRight className="size-4" />
+                  Start your own map <ArrowRight className="btn-pop-arrow size-4" />
                 </Link>
                 <button
                   type="button"
                   onClick={restart}
-                  className="inline-flex items-center gap-2 rounded-full border border-border px-5 py-3 text-sm font-semibold text-foreground/75 transition-colors hover:bg-secondary/40"
+                  className="inline-flex items-center gap-2 rounded-full border-2 border-border px-5 py-3 text-sm font-semibold text-foreground/75 transition-colors hover:border-primary/50 hover:bg-secondary/40"
                 >
                   Try again
                 </button>
@@ -582,7 +616,7 @@ function SampleQuiz() {
                       disabled={answered}
                       aria-pressed={isSelected}
                       data-testid={`sample-option-${index}`}
-                      className={`flex w-full items-start gap-3 rounded-[13px] border p-3.5 text-left text-[13px] leading-snug transition-colors disabled:cursor-default ${stateClass}`}
+                      className={`flex w-full items-start gap-3 rounded-[13px] border-2 p-3.5 text-left text-[13px] leading-snug transition-all duration-200 active:scale-[.99] disabled:cursor-default ${stateClass}`}
                     >
                       <span
                         className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border font-mono text-[9px] ${
@@ -603,7 +637,7 @@ function SampleQuiz() {
 
               <div aria-live="polite">
                 {answered && (
-                  <div className="mt-5 rounded-[14px] border border-border/80 bg-card p-4">
+                  <div className="pop-in relative mt-5 rounded-[14px] border border-border/80 bg-card p-4">
                     <p className={`text-[12px] font-semibold ${selectedCorrect ? 'text-primary' : 'text-accent'}`}>
                       {selectedCorrect ? 'That is it.' : 'Not quite - here is the idea.'}
                     </p>
@@ -642,7 +676,7 @@ function Faq() {
   return (
     <section id="faq" className="scroll-mt-24 border-b border-border/70">
       <div className="mx-auto grid w-full max-w-[1180px] gap-10 px-5 py-20 sm:px-8 sm:py-24 lg:grid-cols-[.75fr_1.25fr] lg:gap-16">
-        <div>
+        <div className="reveal">
           <SectionHeading
             eyebrow="Straight answers"
             title={
@@ -655,7 +689,7 @@ function Faq() {
             copy="If something is not here, the honest answer is probably in the privacy page or inside the app."
           />
           <Link
-            to="/login?mode=signup"
+            to="/login"
             className="mt-7 inline-flex items-center gap-2 text-sm font-semibold text-primary transition-colors hover:text-accent"
           >
             See it with your own notes <ArrowRight className="size-4" />
@@ -664,7 +698,10 @@ function Faq() {
 
         <div className="space-y-3">
           {LANDING_FAQS.map((item) => (
-            <details key={item.question} className="group rounded-[16px] border border-border/85 bg-card p-5 open:bg-card/80">
+            <details
+              key={item.question}
+              className="reveal-soft group rounded-[16px] border-2 border-border/80 bg-card p-5 transition-colors open:border-primary/40 open:bg-card hover:border-primary/40"
+            >
               <summary className="flex cursor-pointer list-none items-start justify-between gap-4 text-left">
                 <span className="text-[14px] font-semibold leading-snug">{item.question}</span>
                 <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full border border-border text-lg leading-none text-primary transition-transform duration-200 group-open:rotate-45">
@@ -687,7 +724,7 @@ function Faq() {
 function FinalCall() {
   return (
     <section className="px-5 py-16 sm:px-8 sm:py-20">
-      <div className="relative mx-auto w-full max-w-[1180px] overflow-hidden rounded-[32px] bg-primary px-6 py-12 text-primary-foreground sm:px-12 sm:py-16">
+      <div className="reveal relative mx-auto w-full max-w-[1180px] overflow-hidden rounded-[32px] border-2 border-primary bg-primary px-6 py-12 text-primary-foreground shadow-[0_8px_0_rgba(34,47,42,.2)] sm:px-12 sm:py-16">
         <div className="atlas-grid pointer-events-none absolute inset-0 opacity-[.16]" aria-hidden />
         <div className="relative grid items-center gap-10 lg:grid-cols-[1.1fr_.9fr]">
           <div>
@@ -703,12 +740,12 @@ function FinalCall() {
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
               <Link
-                to="/login?mode=signup"
-                className="inline-flex items-center gap-2 rounded-full bg-background px-6 py-3.5 text-sm font-semibold text-foreground transition-transform hover:-translate-y-0.5"
+                to="/login"
+                className="btn-pop btn-pop-cream px-6 py-3.5 text-sm font-semibold"
               >
-                Start studying free <ArrowRight className="size-4" />
+                Start studying free <ArrowRight className="btn-pop-arrow size-4" />
               </Link>
-              <Link to="/login" className="text-sm font-semibold text-primary-foreground/70 transition-colors hover:text-primary-foreground">
+              <Link to="/login" className="text-sm font-semibold text-primary-foreground/70 underline-offset-4 transition-colors hover:text-primary-foreground hover:underline">
                 I already have a map
               </Link>
             </div>
@@ -740,6 +777,16 @@ function FinalCall() {
 /*  Page                                                                       */
 /* -------------------------------------------------------------------------- */
 
+const TICKER_ITEMS: { label: string; Icon: LucideIcon }[] = [
+  { label: 'PDF or photo notes', Icon: UploadCloud },
+  { label: 'Editable transcript', Icon: ScanText },
+  { label: '10-question zones', Icon: Sparkles },
+  { label: '1 · 3 · 7 day reviews', Icon: CalendarCheck2 },
+  { label: 'A panda study guide', Icon: Compass },
+  { label: 'Private notes bucket', Icon: ShieldCheck },
+  { label: 'Free to start', Icon: Check },
+];
+
 export default function LandingPage() {
   return (
     <>
@@ -747,8 +794,8 @@ export default function LandingPage() {
         <div className="atlas-grid atlas-fade pointer-events-none absolute inset-0 opacity-60" aria-hidden />
         <div className="relative mx-auto grid w-full max-w-[1180px] items-center gap-14 px-5 pb-16 pt-12 sm:px-8 sm:pt-16 lg:grid-cols-[1.02fr_.98fr] lg:gap-10 lg:pb-24 lg:pt-20">
           <div className="max-w-[640px]">
-            <p className="inline-flex items-center gap-2 rounded-full border border-border bg-card/70 px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.16em] text-muted-foreground">
-              <Compass className="size-3 text-accent" /> A field guide for your notes
+            <p className="inline-flex -rotate-2 items-center gap-2 rounded-full border-2 border-foreground/75 bg-card px-3.5 py-1.5 font-mono text-[9px] uppercase tracking-[0.16em] text-foreground shadow-[0_3px_0_hsl(var(--foreground))]">
+              <Compass className="wiggle-soft size-3.5 text-accent" /> A field guide for your notes
             </p>
 
             <h1 className="mt-5 font-display text-[clamp(3.2rem,7.2vw,5.9rem)] leading-[.86] tracking-[-0.055em]">
@@ -770,19 +817,22 @@ export default function LandingPage() {
 
             <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">
               <Link
-                to="/login?mode=signup"
+                to="/login"
                 data-testid="link-hero-start"
-                className="inline-flex items-center gap-2 rounded-full bg-primary px-6 py-3.5 text-sm font-semibold text-primary-foreground transition-transform hover:-translate-y-0.5"
+                className="btn-pop px-6 py-3.5 text-sm font-semibold"
               >
-                Start studying free <ArrowRight className="size-4" />
+                Start studying free <ArrowRight className="btn-pop-arrow size-4" />
               </Link>
-              <a href="#how-it-works" className="inline-flex items-center gap-2 text-sm font-semibold text-foreground/75 transition-colors hover:text-foreground">
-                See how it works <ArrowRight className="size-4" />
+              <a
+                href="#how-it-works"
+                className="group inline-flex items-center gap-2 rounded-full px-2 py-2 text-sm font-semibold text-foreground/75 transition-colors hover:text-foreground"
+              >
+                See how it works <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
               </a>
             </div>
 
-            <p className="mt-4 font-mono text-[9px] uppercase tracking-[0.14em] text-muted-foreground/80">
-              Free to start · no card · works on desktop and phone
+            <p className="mt-5 font-mono text-[9px] uppercase tracking-[0.14em] text-muted-foreground/80">
+              Free to start · one email code, no password · no card
             </p>
 
             <dl className="mt-9 grid max-w-lg grid-cols-3 gap-4 border-t border-border/80 pt-5">
@@ -811,15 +861,28 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <div className="border-b border-border/70 bg-card/40">
-        <div className="mx-auto flex w-full max-w-[1180px] flex-wrap items-center justify-center gap-x-4 gap-y-2 px-5 py-4 font-mono text-[8px] uppercase tracking-[0.14em] text-muted-foreground sm:px-8">
-          <span className="inline-flex items-center gap-1.5"><UploadCloud className="size-3 text-primary" /> PDF or photo</span>
-          <ArrowRight className="size-3 text-border" aria-hidden />
-          <span className="inline-flex items-center gap-1.5"><ScanText className="size-3 text-primary" /> Editable transcript</span>
-          <ArrowRight className="size-3 text-border" aria-hidden />
-          <span className="inline-flex items-center gap-1.5"><MapIcon className="size-3 text-primary" /> Island trail</span>
-          <ArrowRight className="size-3 text-border" aria-hidden />
-          <span className="inline-flex items-center gap-1.5"><Sparkles className="size-3 text-accent" /> Quiz + review</span>
+      <div className="ticker overflow-hidden border-b border-border/70 bg-primary text-primary-foreground">
+        <p className="sr-only">
+          PDF or photo notes, editable transcript, island trail, ten-question quizzes, spaced reviews, private notes
+          bucket, free to start.
+        </p>
+        <div className="ticker-track flex w-max items-center py-3.5" aria-hidden>
+          {[0, 1].map((copy) => (
+            <div key={copy} className="flex shrink-0 items-center">
+              {TICKER_ITEMS.map(({ label, Icon }) => (
+                <span
+                  key={`${copy}-${label}`}
+                  className="inline-flex items-center gap-3 whitespace-nowrap px-5 font-mono text-[9px] uppercase tracking-[0.18em] sm:text-[10px]"
+                >
+                  <Icon className="size-3.5 text-secondary" aria-hidden />
+                  {label}
+                  <span className="ml-4 text-secondary" aria-hidden>
+                    ✦
+                  </span>
+                </span>
+              ))}
+            </div>
+          ))}
         </div>
       </div>
 

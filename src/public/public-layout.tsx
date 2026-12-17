@@ -55,11 +55,11 @@ function PublicHeader({ path }: { path: PublicPath }) {
             Sign in
           </Link>
           <Link
-            to="/login?mode=signup"
+            to="/login"
             data-testid="link-public-start"
-            className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2.5 text-[12px] font-semibold text-primary-foreground transition-transform hover:-translate-y-0.5"
+            className="btn-pop px-4 py-2 text-[12px] font-semibold"
           >
-            Start free <ArrowRight className="size-3.5" />
+            Start free <ArrowRight className="btn-pop-arrow size-3.5" />
           </Link>
         </div>
       </div>
@@ -119,7 +119,7 @@ function PublicFooter({ path }: { path: PublicPath }) {
             <p className="field-label mb-4">Memorisle</p>
             <ul className="space-y-3 text-sm text-foreground/65">
               <li><Link to="/about" className="transition-colors hover:text-foreground">About</Link></li>
-              <li><Link to="/login?mode=signup" className="transition-colors hover:text-foreground">Create an account</Link></li>
+              <li><Link to="/login" className="transition-colors hover:text-foreground">Start studying</Link></li>
               <li><Link to="/login" className="transition-colors hover:text-foreground">Sign in</Link></li>
               <li>
                 <a href="https://github.com/tinkery25/memorisle" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 transition-colors hover:text-foreground">

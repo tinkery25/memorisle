@@ -83,7 +83,7 @@ export default function AboutPage() {
                 whole product for now.
               </p>
               <Link
-                to="/login?mode=signup"
+                to="/login"
                 className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-primary transition-colors hover:text-accent"
               >
                 Try it with one page <ArrowRight className="size-4" />
@@ -140,7 +140,7 @@ export default function AboutPage() {
             </h2>
           </div>
           <Link
-            to="/login?mode=signup"
+            to="/login"
             className="inline-flex shrink-0 items-center gap-2 rounded-full bg-sidebar-primary px-6 py-3.5 text-sm font-semibold text-sidebar-primary-foreground transition-transform hover:-translate-y-0.5"
           >
             <Gem className="size-4" /> Start free <ArrowRight className="size-4" />

@@ -12,7 +12,7 @@ This folder is a cleaned-up, runnable copy of [`bonifidestud/QuizForge`](https:/
 | --- | --- |
 | Client | React 19, Vite 7, TypeScript, Tailwind CSS 4, React Router, TanStack Query, Framer Motion |
 | UI | shadcn/ui (Radix), lucide-react, Recharts |
-| Backend | Supabase (Postgres + RLS, Auth email/password + email OTP, private Storage) |
+| Backend | Supabase (Postgres + RLS, Auth email-code OTP + Google, private Storage) |
 | Server logic | Supabase Edge Functions (Deno) |
 | AI | Google Gemini (`gemini-3.5-flash-lite` for text, `gemini-3.5-flash` for PDF/image) for extraction, zone generation and quiz generation |
 | PWA | `vite-plugin-pwa` + Workbox (auto-update service worker) |
@@ -85,27 +85,32 @@ npm install
 
    This creates the tables, RLS policies, the auth-profile trigger, the private `documents` storage bucket, the atomic quiz-attempt function and the `delete_account()` RPC. **003 is required on newer Supabase projects**: it grants the `authenticated` role table privileges. Without it every page fails with `permission denied for table …` even though the RLS policies look correct. **004's browser-callable RPC is superseded by 007**: the profile page now deletes accounts through the `delete-account` function so Storage is cleaned up too. **005 adds the daily loop**: the `study_days` and `daily_quests` tables, streak-freeze purchases, the local-date helper, and the updated `submit_quiz_attempt` that makes reviews free of energy, refunds energy on a perfect first run, and advances daily quests. **006 adds `display_name`**, which powers the onboarding "What should we call you?" question and the initials in the avatar. **007 is required before deploying the current functions**: it adds per-user AI quotas, moves progression writes behind definer RPCs, strips the quiz answer key from client reads, and narrows the table grants created by 003. **008 adds the gem energy refill**: `refill_energy_with_gems()` is the only writer that can spend gems for energy, and it enforces the 40-gem price and the once-per-local-day cap. **009 renames the internal identifiers that still carried the old app name** (`handle_new_memorisle_user`, `memorisle_local_date`) without touching data; the auth trigger keeps its original name because renaming it requires ownership of `auth.users`, which the SQL editor role does not have. **010 restricts the private `documents` bucket** to PDF, JPEG, PNG, WebP, HEIC and HEIF with a 50 MB cap, matching the upload page's magic-byte checks. **011 adds indexes** for the bulk zone/review lookups used by the dashboard and island functions (performance only; safe to re-run). **012 changes energy:** every first attempt on a zone now costs one energy point even with a 10/10 score (the perfect-run refund added in 005/007 is removed); reviews and repeat practice remain free.
 
-### 3. Configure email/password sign-in
+### 3. Configure email-code sign-in (and Google)
 
-The app offers **two ways in** on the same screen:
-
-- **Password** — email + password, the normal path.
-- **6-digit email code** — for people who do not want a password, and as password recovery. Entering the code creates the session and confirms the email at the same time.
+The app has one passwordless door: enter an email, receive a 6-digit code. New emails create an account and go through onboarding; existing emails sign straight back in. The same screen has **Continue with Google** for OAuth sign-in.
 
 In **Authentication → Providers → Email**:
 
 - Enable **Email**.
-- Enable **Enable magic links and email OTP** and set **Email OTP length** to `6` (only needed for the code path).
-- Decide whether to keep **Confirm email** on. With it **on**, a new password sign-up must be confirmed before the first sign-in and Supabase sends a confirmation email. With it **off**, sign-up returns a session immediately and no email is sent — useful while mail delivery is still being set up.
+- Enable **Enable magic links and email OTP** and set **Email OTP length** to `6`.
+- **Confirm email** can stay on: verifying the code confirms the address, and the app calls `signInWithOtp` with `shouldCreateUser: true`, so new emails are created on demand.
 
 In **Authentication → Email Templates → Magic Link**, make sure the body includes `{{ .Token }}`. The ready-made version is in [`supabase/templates/magic-link.html`](supabase/templates/magic-link.html) — paste it into that template (or upload it with the Supabase CLI). Without `{{ .Token }}`, Supabase sends a link but no code.
 
 **Before launch, in Authentication → Settings:**
 
-- Set **Minimum password length** to `6` and **Password requirements** to **Lowercase, uppercase letters and digits** (the app enforces the same rules). Keep **Leaked password protection** on if your plan includes it.
-- Set a **Rate limit** for sign-ups, sign-ins, token verifications and email sends. These limits are enforced by Supabase Auth, not by the browser.
-- **Do not enable CAPTCHA yet.** The client does not send a `captchaToken`, so Supabase will reject sign-in and sign-up until a widget is wired in. Use the Auth rate limits for launch.
+- Set a **Rate limit** for token verifications and email sends. These limits are enforced by Supabase Auth, not by the browser.
+- **Do not enable CAPTCHA yet.** The client does not send a `captchaToken`, so Supabase will reject requests until a widget is wired in. Use the Auth rate limits for launch.
 - Set the **Site URL** to the exact production origin and keep localhost in the redirect list while developing.
+- Add a real SMTP provider under **Authentication → Emails → SMTP** so codes reach real users (Resend: host `smtp.resend.com`, port `465` or `587`, username `resend`, password = API key, sender on a verified domain). Supabase's built-in mailer only reaches project team members.
+
+To turn on **Continue with Google** (the button is already wired and returns to `/app`):
+
+1. Google Cloud Console → **APIs & Services → OAuth consent screen**: configure the screen and add your domain.
+2. Create an **OAuth client ID** of type **Web application** with authorized redirect URI `https://<PROJECT_REF>.supabase.co/auth/v1/callback`.
+3. Supabase → **Authentication → Providers → Google**: enable Google and paste the Client ID and Client Secret.
+4. Supabase → **Authentication → URL Configuration**: make sure `https://memorisle.com/app` (and `http://localhost:5173/app` locally) is covered by the redirect allow list.
+5. Click **Continue with Google** on `/login`: it redirects with `prompt=select_account` and returns to `/app` with a session.
 
 In **Authentication → URL Configuration**, set:
 
@@ -129,7 +134,7 @@ If you must keep Microsoft 365:
 
 Even then, the *Magic Link* template may still fail. Password sign-in does not depend on it; the **Confirm sign-up** template usually works with Microsoft 365.
 
-> **Fastest reliable setup:** turn **Confirm email** off in Supabase while you are testing, sign in with a password, and add a real SMTP provider before inviting anyone else. The OTP path needs that provider (or Microsoft Graph via an Auth hook) to work.
+> **Fastest reliable setup:** add a real SMTP provider (Resend is already wired) before inviting anyone else. The email-code path depends on it.
 
 ### 4. Fill the browser environment
 
@@ -165,7 +170,7 @@ npx supabase@latest functions deploy --project-ref YOUR-PROJECT-REF
 npm run dev
 ```
 
-Open **http://localhost:5173**, choose **Sign in** or **Create account**, then either enter your email and password, or press **Email me a 6-digit code** and type the code from the email (check spam the first time). Then:
+Open **http://localhost:5173**, choose **Start free** or **Sign in** (both open the same page), then either click **Continue with Google** or enter your email and press **Continue with Email**, and type the 6-digit code from the inbox (check spam the first time). Then:
 
 1. **Set your rhythm** — a first-run card asks what to call you, then a daily minute goal and reminder time, and stores your device timezone.
 2. **Land on a welcome, not a dashboard** — once per browser session the app opens an intro with your greeting, the day's route, and one action. It waits for you: press **Open my map** to continue, so the first screen is never a flash you missed. Signing in is a sequence, not a spinner: the gold button becomes an ink track, a pencil traces the route to a lock, the lock opens, and a check stamps the page before your map appears. Every other action that waits on the network uses the same track-and-stamp language, and a short haptic tick fires where the device supports it.
@@ -295,7 +300,7 @@ Memorisle/
 │  ├─ hooks/use-memorisle.ts   # TanStack Query wrappers
 │  ├─ lib/
 │  │  ├─ api.ts                # Edge Function client
-│  │  ├─ auth.tsx              # Supabase password + email-OTP session
+│  │  ├─ auth.tsx              # Supabase email-OTP + Google session
 │  │  ├─ island-theme.ts       # palettes, theme assignment, star maths
 │  │  ├─ supabase.ts           # browser client (null when unconfigured)
 │  │  └─ types.ts              # shared API types
@@ -347,9 +352,9 @@ Memorisle/
 
 ## Known gaps vs. the full spec
 
-- Email/password and email-OTP auth; the Google OAuth button is not wired in the UI yet.
-- No self-serve “set a password” screen for accounts that started with a code; the code remains their way in.
-- No password-reset email yet. **Email me a 6-digit code** is the recovery path.
+- Passwordless email-code auth (new emails create an account on first verification) plus a wired **Continue with Google** button; Apple is intentionally not shown yet.
+- The Google button needs the Google provider enabled in Supabase (see setup); until then it explains that Google sign-in is not switched on.
+- No password screens or password-reset email: the 6-digit email code is the only email path.
 - No billing/paywall code (Stripe variables are placeholders).
 - No "out of energy" modal inside the quiz screen; gem refill lives on the profile page and in the sidebar, and energy is enforced server-side when the attempt is submitted.
 - Offline support caches the shell, not quiz data.

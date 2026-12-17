@@ -331,6 +331,60 @@
   }
   .hero-route { animation: hero-route-drift 6.5s ease-in-out infinite; }
 
+  /* Chunky pressable button in the spirit of Duolingo's 3D pills, in the
+     Field Atlas palette. */
+  .btn-pop {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 9999px;
+    border: 2px solid hsl(var(--primary));
+    background: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
+    box-shadow: 0 6px 0 hsl(162 38% 16%);
+    transition: transform .16s cubic-bezier(.2,.8,.2,1), box-shadow .16s cubic-bezier(.2,.8,.2,1), background-color .16s;
+  }
+  .btn-pop:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 8px 0 hsl(162 38% 16%); }
+  .btn-pop:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 2px 0 hsl(162 38% 16%); }
+  .btn-pop:focus-visible { outline: none; box-shadow: 0 6px 0 hsl(162 38% 16%), 0 0 0 4px hsl(var(--primary) / .25); }
+  .btn-pop:disabled { opacity: .55; cursor: not-allowed; box-shadow: 0 3px 0 hsl(162 38% 16%); }
+  .btn-pop-arrow { transition: transform .18s ease; }
+  .btn-pop:hover:not(:disabled) .btn-pop-arrow { transform: translateX(4px); }
+  .btn-pop-light {
+    background: hsl(var(--card));
+    color: hsl(var(--foreground));
+    border-color: hsl(var(--foreground));
+    box-shadow: 0 5px 0 hsl(var(--foreground));
+  }
+  .btn-pop-light:hover:not(:disabled) { box-shadow: 0 7px 0 hsl(var(--foreground)); }
+  .btn-pop-light:active:not(:disabled) { box-shadow: 0 2px 0 hsl(var(--foreground)); }
+  .btn-pop-light:focus-visible { box-shadow: 0 5px 0 hsl(var(--foreground)), 0 0 0 4px hsl(var(--foreground) / .2); }
+  .btn-pop-cream {
+    background: hsl(var(--background));
+    color: hsl(var(--foreground));
+    border-color: hsl(var(--background));
+    box-shadow: 0 6px 0 hsl(162 38% 16%);
+  }
+  .btn-pop-cream:hover:not(:disabled) { box-shadow: 0 8px 0 hsl(162 38% 16%); }
+  .btn-pop-cream:active:not(:disabled) { box-shadow: 0 2px 0 hsl(162 38% 16%); }
+  .btn-pop-cream:focus-visible { box-shadow: 0 6px 0 hsl(162 38% 16%), 0 0 0 4px hsl(var(--background) / .35); }
+
+  .float-soft { animation: float-soft 5.5s ease-in-out infinite; }
+  .float-soft-delay { animation-delay: -2.6s; }
+  .dash-flow { animation: dash-flow 1.3s linear infinite; }
+  .panda-glide { animation: panda-glide 6.4s ease-in-out infinite alternate; }
+  .pop-in { animation: pop-in .4s cubic-bezier(.2,.9,.3,1.25) both; }
+  .shake-x { animation: shake-x .42s cubic-bezier(.36,.07,.19,.97) both; }
+  .wiggle-soft { animation: wiggle-soft 2.8s ease-in-out infinite; }
+  .ticker-track { animation: ticker-scroll 36s linear infinite; }
+  .ticker:hover .ticker-track { animation-play-state: paused; }
+  .auth-intro-logo { animation: auth-intro-logo .55s cubic-bezier(.2,.9,.3,1.25) both; }
+  .auth-intro-route { stroke-dasharray: 6 10; animation: dash-flow 1.2s linear infinite; }
+  .auth-intro-panda { animation: auth-intro-panda 1.28s cubic-bezier(.3,.7,.35,1) both; }
+  .auth-intro-tag { animation: pop-in .45s ease .6s both; }
+
   /* Primary action: a quiet press and a thin ink sweep while work is in flight. */
   .btn-forge {
     position: relative;
@@ -439,6 +493,81 @@
 @keyframes hero-route-drift {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-3px); }
+}
+
+@keyframes float-soft {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+
+@keyframes dash-flow {
+  to { stroke-dashoffset: -22; }
+}
+
+@keyframes panda-glide {
+  0% { transform: translate(0, 0) rotate(-1deg); }
+  100% { transform: translate(74px, -8px) rotate(1.5deg); }
+}
+
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(8px) scale(.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes shake-x {
+  10%, 90% { transform: translateX(-2px); }
+  20%, 80% { transform: translateX(4px); }
+  30%, 50%, 70% { transform: translateX(-6px); }
+  40%, 60% { transform: translateX(6px); }
+}
+
+@keyframes wiggle-soft {
+  0%, 100% { transform: rotate(-3deg); }
+  50% { transform: rotate(3deg); }
+}
+
+@keyframes ticker-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+@keyframes auth-intro-logo {
+  from { opacity: 0; transform: translateY(14px) scale(.9); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes auth-intro-panda {
+  0% { opacity: 0; transform: translate(-24px, 6px); }
+  14% { opacity: 1; }
+  48% { transform: translate(118px, -8px); }
+  100% { opacity: 1; transform: translate(252px, -14px); }
+}
+
+/* Scroll-linked reveals, progressively enhanced: without scroll-driven
+   animations (or with reduced motion) every element simply stays visible. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .reveal {
+      animation: reveal-up linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 30%;
+    }
+    .reveal-soft {
+      animation: reveal-fade linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 38%;
+    }
+  }
+}
+
+@keyframes reveal-up {
+  from { opacity: 0; transform: translateY(28px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes reveal-fade {
+  from { opacity: .35; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes island-bob {
@@ -687,8 +816,23 @@
   .lost-cloud,
   .lost-ripple,
   .hero-route,
+  .float-soft,
+  .dash-flow,
+  .panda-glide,
+  .pop-in,
+  .shake-x,
+  .wiggle-soft,
+  .ticker-track,
+  .auth-intro-logo,
+  .auth-intro-route,
+  .auth-intro-panda,
+  .auth-intro-tag,
   .fade-up {
     animation: none !important;
+  }
+  .btn-pop,
+  .btn-pop-arrow {
+    transition: none !important;
   }
 }
 
