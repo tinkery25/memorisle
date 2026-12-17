@@ -94,9 +94,9 @@ In **Authentication → Providers → Email**:
 
 - Enable **Email**.
 - Enable **Enable magic links and email OTP** and set **Email OTP length** to `6`.
-- **Confirm email** can stay on: verifying the code confirms the address, and the app calls `signInWithOtp` with `shouldCreateUser: true`, so new emails are created on demand.
+- **Confirm email** must be **off**. With it on, Supabase treats the first code request for a new email as a sign-up and sends the **Confirm signup** link email (no code) — only the second request sends the code. With it off, the first request sends the Magic Link template with `{{ .Token }}` straight away; verifying the code still proves the address belongs to the learner.
 
-In **Authentication → Email Templates → Magic Link**, make sure the body includes `{{ .Token }}`. The ready-made version is in [`supabase/templates/magic-link.html`](supabase/templates/magic-link.html) — paste it into that template (or upload it with the Supabase CLI). Without `{{ .Token }}`, Supabase sends a link but no code.
+In **Authentication → Email Templates → Magic Link**, set the **Subject heading** to `Your Memorisle sign-in code` and replace the body with [`supabase/templates/magic-link.html`](supabase/templates/magic-link.html). It must include `{{ .Token }}`; without it Supabase sends a link but no code.
 
 **Before launch, in Authentication → Settings:**
 

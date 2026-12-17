@@ -103,11 +103,13 @@ dev site before a session.
    There is no seed step. The `documents` Storage bucket, RLS policies, auth
    trigger and RPCs are created by the migrations. Sign up on the dev site to
    create the first test learner.
-3. **Authentication -> Providers -> Email**: enable Email and **magic links /
-   email OTP** with length `6`; put `{{ .Token }}` in the **Magic Link**
-   template (`supabase/templates/magic-link.html`). The login screen is
-   passwordless: an email code signs in or creates the account on first
-   verification.
+3. **Authentication -> Providers -> Email**: enable Email, turn **Confirm email
+   off** (so first-time emails get the code immediately instead of a
+   confirmation link), and enable **magic links / email OTP** with length `6`.
+   In **Authentication -> Email Templates -> Magic Link**, set the subject to
+   `Your Memorisle sign-in code` and paste `supabase/templates/magic-link.html`
+   as the body. The login screen is passwordless: an email code signs in or
+   creates the account on first verification.
 4. **Authentication -> Emails -> SMTP**: add Resend (host `smtp.resend.com`,
    port `465` or `587`, username `resend`, password = Resend API key, sender
    on a verified domain). Supabase's built-in mailer only reaches team
