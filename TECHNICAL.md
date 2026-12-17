@@ -60,7 +60,8 @@ The client also ships a PWA manifest and a Workbox service worker (`vite-plugin-
 - `supabase/migrations/001_initial_schema.sql` — schema, auth trigger, RLS, Storage bucket, Storage policies.
 - `supabase/migrations/002_atomic_quiz_attempts.sql` — `submit_quiz_attempt` RPC.
 - `supabase/migrations/011_perf_indexes.sql` — indexes for the bulk zone/review reads.
-- `supabase/migrations/012_energy_always_costs.sql` — redefines `submit_quiz_attempt` so every first attempt on a zone costs one energy (no perfect-score refund); reviews/repeat attempts stay free.
+- `supabase/migrations/012_energy_always_costs.sql` - redefines `submit_quiz_attempt` so every first attempt on a zone costs one energy (no perfect-score refund); reviews/repeat attempts stay free.
+- `supabase/migrations/013_fix_auth_trigger_email_reuse.sql` - redefines `handle_new_memorisle_user` to delete an orphaned `public.users` row (left by a dashboard-deleted Auth user) before creating the new user/profile, so the same email can sign up again without hitting `users_email_key`.
 - `supabase/functions/_shared/` — CORS, Gemini, auth (token claims), row mappers, quiz validation and pure learning aggregations (`learning.ts`).
 - `scripts/cleanup-orphaned-storage.mjs` — report/delete uploads whose Auth user was deleted outside the app.
 
@@ -202,12 +203,13 @@ npm run preview        # serve dist/ on http://localhost:4173
 10. Run `supabase/migrations/010_upload_restrictions.sql` (limits the `documents` bucket to PDF/JPEG/PNG/WebP/HEIC/HEIF and 50 MB).
 11. Run `supabase/migrations/011_perf_indexes.sql` (indexes for the bulk zone/review reads).
 12. Run `supabase/migrations/012_energy_always_costs.sql` (every first attempt costs one energy, even a perfect score).
-13. Configure **Auth → Providers → Email**; enable **Confirm email** only after SMTP is working. Enable email OTP (length 6) for the passwordless path.
-14. Put `{{ .Token }}` in the **Magic Link** email template (see `supabase/templates/magic-link.html`).
-15. Configure **Auth → Emails → SMTP** before inviting users outside the Supabase project. Do not use Microsoft 365 SMTP: GoTrue's Magic Link message is rejected by Exchange Online (`504` / `502 5.3.3`). Use a transactional provider.
-16. Keep the Site URL / redirect URLs pointed at the deployed origin for fallback links and confirmation emails.
-17. Set `GEMINI_API_KEY` and `APP_ORIGIN` as Edge Function secrets.
-18. Deploy all top-level directories under `supabase/functions/`.
+13. Run `supabase/migrations/013_fix_auth_trigger_email_reuse.sql` (auth trigger clears a stale `public.users` row from an account previously deleted outside the app, so the same email can sign up again).
+14. Configure **Auth → Providers → Email**; enable **Confirm email** only after SMTP is working. Enable email OTP (length 6) for the passwordless path.
+15. Put `{{ .Token }}` in the **Magic Link** email template (see `supabase/templates/magic-link.html`).
+16. Configure **Auth → Emails → SMTP** before inviting users outside the Supabase project. Do not use Microsoft 365 SMTP: GoTrue's Magic Link message is rejected by Exchange Online (`504` / `502 5.3.3`). Use a transactional provider.
+17. Keep the Site URL / redirect URLs pointed at the deployed origin for fallback links and confirmation emails.
+18. Set `GEMINI_API_KEY` and `APP_ORIGIN` as Edge Function secrets.
+19. Deploy all top-level directories under `supabase/functions/`.
 
 ## 9. Security and operations
 

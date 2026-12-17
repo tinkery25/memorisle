@@ -53,16 +53,26 @@ function describeSendError(error: unknown) {
   if (text.includes('rate limit') || text.includes('too many') || text.includes('only request this after')) {
     return 'A code was requested moments ago. Wait a minute, then try again.';
   }
+  if (text.includes('duplicate key') || text.includes('users_email_key') || text.includes('already exists')) {
+    return 'That email was linked to an older account that was removed. Try again in a moment, or use a different email.';
+  }
   if (text.includes('signups not allowed') || text.includes('not allowed for otp') || text.includes('signups')) {
     return 'New account sign-up is switched off right now. Try again later or use Google.';
   }
   if (text.includes('invalid') && text.includes('email')) {
     return 'That email address does not look right. Check it and try again.';
   }
-  if (text.includes('error sending') || text.includes('smtp') || text.includes('failed to send')) {
-    return 'We could not send that email just now. Check the address or try again in a moment.';
+  if (
+    text.includes('error sending') ||
+    text.includes('failed to send') ||
+    text.includes('smtp') ||
+    text.includes('email address not authorized') ||
+    text.includes('unexpected_failure') ||
+    text.includes('database error')
+  ) {
+    return 'We could not send the code email just now. Wait a minute and try again, or use Continue with Google.';
   }
-  return 'We could not send that code. Please try again.';
+  return 'We could not send that code. Wait a moment and try again — or use Continue with Google.';
 }
 
 function describeVerifyError(error: unknown) {
@@ -312,6 +322,7 @@ export default function LoginPage() {
       setCooldown(COOLDOWN_SECONDS);
       setNotice(`Code sent to ${value}.`);
     } catch (cause) {
+      console.error('Memorisle sign-in code request failed:', rawMessage(cause));
       setError(describeSendError(cause));
     } finally {
       setWorking(null);

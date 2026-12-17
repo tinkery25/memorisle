@@ -40,7 +40,7 @@ git checkout dev
 
 Run migrations against the dev database first, verify, then run the same file
 against production. Never edit an applied migration; add the next numbered
-file. `supabase/migrations/` currently ends at `012_energy_always_costs.sql`.
+file. `supabase/migrations/` currently ends at `013_fix_auth_trigger_email_reuse.sql`.
 
 Edge Functions are not deployed by a git push. Whenever anything under
 `supabase/functions/` changes, redeploy them (dev first, then production):
@@ -98,7 +98,7 @@ dev site before a session.
    - `supabase/migrations/009_memorisle_branding.sql`
    - `supabase/migrations/010_upload_restrictions.sql`
    - `supabase/migrations/011_perf_indexes.sql`
-   - `supabase/migrations/012_energy_always_costs.sql`
+   - `supabase/migrations/013_fix_auth_trigger_email_reuse.sql`
 
    There is no seed step. The `documents` Storage bucket, RLS policies, auth
    trigger and RPCs are created by the migrations. Sign up on the dev site to
@@ -369,6 +369,30 @@ anything that is not a UUID folder, and only touches folders with no matching
 Auth user. Direct `DELETE FROM storage.objects` in SQL is not a substitute:
 use the Storage API via the script or the dashboard's file browser so the
 underlying objects are removed too.
+
+### Orphaned database rows from dashboard deletions
+
+Deleting an account in the Auth dashboard also leaves its `public.users` row
+(and cascaded study tables) behind. Migration 013 lets the same email sign up
+again by clearing that stale row automatically. To audit other leftovers:
+
+```sql
+select u.id, u.email, u.created_at
+from public.users u
+where not exists (select 1 from auth.users a where a.id = u.id)
+order by u.created_at;
+```
+
+If you want to remove them (this cascades their profiles, islands, zones,
+attempts, reviews, quests and gem transactions), run:
+
+```sql
+delete from public.users u
+where not exists (select 1 from auth.users a where a.id = u.id);
+```
+
+Storage files for dashboard-deleted accounts are not removed by this; use the
+cleanup script above.
 
 Rollback: open the Worker in the dashboard -> **Deployments** -> **...** ->
 **Rollback**, or run `npx wrangler rollback` for the last good version.
