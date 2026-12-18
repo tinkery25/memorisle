@@ -9,6 +9,7 @@ import { RedPanda } from '@/components/red-panda';
 import { applyAppMeta } from '@/public/meta';
 import { APP_SHELL_META } from '@/public/site';
 import { useAuth } from '@/lib/auth';
+import { loadGoogleIdentity } from '@/lib/google-identity';
 
 type Step = 'email' | 'code';
 type Working = 'google' | 'send' | 'verify' | null;
@@ -89,11 +90,22 @@ function describeVerifyError(error: unknown) {
 
 function describeGoogleError(error: unknown) {
   const text = rawMessage(error).toLowerCase();
+  if (
+    text.includes('audience') ||
+    text.includes('invalid token') ||
+    text.includes('invalid jwt') ||
+    text.includes('unacceptable')
+  ) {
+    return 'Google sign-in is not configured for this site yet. Make sure the same Google Client ID is set in Supabase and in VITE_GOOGLE_CLIENT_ID.';
+  }
   if (text.includes('provider') || text.includes('not enabled') || text.includes('unsupported')) {
     return 'Google sign-in is not switched on yet. Use Continue with Email for now.';
   }
   return 'Google sign-in could not start. Try Continue with Email instead.';
 }
+
+/** Web client ID from Google Cloud (public value; safe in the browser bundle). */
+const GOOGLE_CLIENT_ID = ((import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? '').trim();
 
 function GoogleMark({ className = '' }: { className?: string }) {
   return (
@@ -236,7 +248,7 @@ function AuthPoster() {
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const { enabled, loading, session, sendEmailCode, verifyEmailCode, signInWithGoogle } = useAuth();
+  const { enabled, loading, session, sendEmailCode, verifyEmailCode, signInWithGoogle, signInWithGoogleIdToken } = useAuth();
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -247,6 +259,10 @@ export default function LoginPage() {
   const [cooldown, setCooldown] = useState(0);
   const [shakeTick, setShakeTick] = useState(0);
   const codeInputRef = useRef<HTMLInputElement>(null);
+  const googleButtonRef = useRef<HTMLDivElement>(null);
+  const googleCredentialRef = useRef<(credential: string) => void>(() => {});
+  const [googleReady, setGoogleReady] = useState(false);
+  const [googleUnavailable, setGoogleUnavailable] = useState(false);
   const [showIntro, setShowIntro] = useState(() => {
     try {
       return !reducedMotion() && window.sessionStorage.getItem(INTRO_KEY) !== '1';
@@ -385,7 +401,7 @@ export default function LoginPage() {
     }
   };
 
-  const continueWithGoogle = async () => {
+  const continueWithGoogleRedirect = async () => {
     if (busy || !enabled) return;
     setWorking('google');
     tapFeedback();
@@ -397,6 +413,89 @@ export default function LoginPage() {
       setWorking(null);
     }
   };
+
+  const completeGoogleSignIn = async (credential: string) => {
+    if (working !== null) return;
+    setWorking('google');
+    tapFeedback();
+    clearFeedback();
+    try {
+      await signInWithGoogleIdToken(credential);
+      // The auth listener sets the session and this page redirects to /app.
+    } catch (cause) {
+      console.error('Memorisle Google sign-in failed:', rawMessage(cause));
+      setError(describeGoogleError(cause));
+      setWorking(null);
+    }
+  };
+  googleCredentialRef.current = (credential) => {
+    void completeGoogleSignIn(credential);
+  };
+
+  // With a Google Web client ID, render the official "Continue with Google"
+  // button from Google Identity Services. It signs in with an ID token on this
+  // origin, so Google shows memorisle.com rather than the Supabase project URL.
+  useEffect(() => {
+    if (!GOOGLE_CLIENT_ID || !enabled || googleUnavailable || step !== 'email') return undefined;
+    let cancelled = false;
+    let observer: ResizeObserver | undefined;
+    let api: Awaited<ReturnType<typeof loadGoogleIdentity>> | undefined;
+    let lastWidth = 0;
+
+    const renderButton = () => {
+      if (cancelled || !api) return;
+      const container = googleButtonRef.current;
+      if (!container) return;
+      const width = Math.max(220, Math.min(400, Math.floor(container.clientWidth || 340)));
+      if (width === lastWidth) return;
+      lastWidth = width;
+      container.replaceChildren();
+      api.renderButton(container, {
+        type: 'standard',
+        theme: 'outline',
+        size: 'large',
+        shape: 'pill',
+        text: 'continue_with',
+        logo_alignment: 'center',
+        width,
+      });
+      setGoogleReady(true);
+    };
+
+    void loadGoogleIdentity()
+      .then((identity) => {
+        if (cancelled) return;
+        api = identity;
+        identity.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          callback: (response) => {
+            if (response.credential) googleCredentialRef.current(response.credential);
+          },
+          auto_select: false,
+          cancel_on_tap_outside: true,
+          ux_mode: 'popup',
+          context: 'signin',
+        });
+        renderButton();
+        const container = googleButtonRef.current;
+        if (container && typeof ResizeObserver !== 'undefined') {
+          observer = new ResizeObserver(renderButton);
+          observer.observe(container);
+        }
+      })
+      .catch((cause) => {
+        console.error('Memorisle Google Identity could not load:', rawMessage(cause));
+        if (!cancelled) {
+          setGoogleUnavailable(true);
+          setGoogleReady(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      observer?.disconnect();
+    };
+  }, [enabled, googleUnavailable, step]);
 
   const handleCodeChange = (value: string) => {
     const digits = value.replace(/\D/g, '').slice(0, 6);
@@ -463,24 +562,42 @@ export default function LoginPage() {
                     </p>
 
                     <div className="mt-7 space-y-4">
-                      <button
-                        type="button"
-                        onClick={() => void continueWithGoogle()}
-                        disabled={busy || !enabled}
-                        data-testid="button-continue-google"
-                        data-busy={working === 'google'}
-                        className="btn-pop btn-pop-light min-h-[54px] w-full px-5 text-sm font-semibold"
-                      >
-                        {working === 'google' ? (
-                          <>
-                            <Loader2 className="size-4 animate-spin" /> Taking you to Google…
-                          </>
-                        ) : (
-                          <>
-                            <GoogleMark className="size-[18px]" /> Continue with Google
-                          </>
-                        )}
-                      </button>
+                      {GOOGLE_CLIENT_ID && !googleUnavailable ? (
+                        <div className="relative">
+                          <div
+                            ref={googleButtonRef}
+                            data-testid="button-continue-google"
+                            className={`flex min-h-[54px] w-full items-center justify-center ${googleReady ? '' : 'invisible'}`}
+                          />
+                          {!googleReady && (
+                            <div
+                              aria-hidden
+                              className="pointer-events-none absolute inset-0 flex items-center justify-center gap-2 rounded-full border-2 border-foreground bg-card text-sm font-semibold text-foreground shadow-[0_5px_0_hsl(var(--foreground))]"
+                            >
+                              <Loader2 className="size-4 animate-spin" /> Continue with Google
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => void continueWithGoogleRedirect()}
+                          disabled={busy || !enabled}
+                          data-testid="button-continue-google"
+                          data-busy={working === 'google'}
+                          className="btn-pop btn-pop-light min-h-[54px] w-full px-5 text-sm font-semibold"
+                        >
+                          {working === 'google' ? (
+                            <>
+                              <Loader2 className="size-4 animate-spin" /> Taking you to Google…
+                            </>
+                          ) : (
+                            <>
+                              <GoogleMark className="size-[18px]" /> Continue with Google
+                            </>
+                          )}
+                        </button>
+                      )}
 
                       <div className="flex items-center gap-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/70">
                         <span className="h-px flex-1 bg-border" />

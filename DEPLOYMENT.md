@@ -124,10 +124,16 @@ dev site before a session.
    Google OAuth returns to `/app`, so both origins are already covered by the
    wildcard entries.
 7. **Continue with Google** (optional until the provider is ready): in Google
-   Cloud Console create a Web application OAuth client with redirect URI
-   `https://<PROJECT_REF>.supabase.co/auth/v1/callback`, then enable Google in
+   Cloud Console create a Web application OAuth client with Authorized
+   JavaScript origins `https://memorisle.com` and `http://localhost:5173` (+ your
+   dev host if used) and redirect URI
+   `https://<PROJECT_REF>.supabase.co/auth/v1/callback`. Enable Google in
    **Authentication -> Providers -> Google** and paste the Client ID/Secret.
-   The button is already wired on `/login`.
+   Then add the public **Client ID** as `VITE_GOOGLE_CLIENT_ID` in the build
+   variables for both Workers (and `.env.local`). With that variable set,
+   `/login` uses Google Identity Services + `signInWithIdToken`, so Google's
+   account chooser shows `memorisle.com` instead of the Supabase project URL.
+   Without it, the button falls back to the Supabase OAuth redirect.
 8. Edge Function secrets and deploy, using the **dev** project ref:
    ```powershell
    npx supabase@latest link --project-ref <DEV_PROJECT_REF>
@@ -204,6 +210,7 @@ Create two projects from the same repository:
 | `NODE_VERSION` | `22` | `22` |
 | `VITE_SUPABASE_URL` | prod project URL | dev project URL |
 | `VITE_SUPABASE_ANON_KEY` | prod publishable key | dev publishable key |
+| `VITE_GOOGLE_CLIENT_ID` | Google OAuth Web client ID (public) | same Web client ID |
 | `NOINDEX` | *(not set)* | `1` |
 | Custom domain | `memorisle.com` | `dev.memorisle.com` |
 
@@ -256,7 +263,8 @@ The current dashboard flow is **Workers & Pages -> Create -> Connect to Git**
 7. **API token**: leave **Create new token** selected. Cloudflare creates and
    stores the token; never paste a token into chat.
 8. **Build variables and secrets** (Production): add `NODE_VERSION=22`,
-   `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`. Copy the Supabase values from
+   `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` and optionally
+   `VITE_GOOGLE_CLIENT_ID`. Copy the Supabase values from
    `.env.local`; tick **Encrypt** for both.
 9. **Deploy**. The first build takes about two minutes.
 10. Open the `*.workers.dev` URL and check that the app boots and sign-in

@@ -13,6 +13,12 @@ type AuthContextValue = {
   verifyEmailCode: (email: string, token: string) => Promise<void>;
   /** Redirects to Google and back to /app. Needs the Google provider enabled in Supabase. */
   signInWithGoogle: () => Promise<void>;
+  /**
+   * Signs in with a Google Identity Services ID token (credential) from our own
+   * origin, so the Google account chooser shows this site instead of the
+   * Supabase project hostname.
+   */
+  signInWithGoogleIdToken: (credential: string) => Promise<void>;
   signOut: () => Promise<void>;
   /** Deletes the signed-in user and all of their data. */
   deleteAccount: () => Promise<void>;
@@ -92,6 +98,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           redirectTo: `${window.location.origin}/app`,
           queryParams: { prompt: 'select_account' },
         },
+      });
+      if (error) throw error;
+    },
+    signInWithGoogleIdToken: async (credential) => {
+      if (!supabase) return;
+      const { error } = await supabase.auth.signInWithIdToken({
+        provider: 'google',
+        token: credential,
       });
       if (error) throw error;
     },
