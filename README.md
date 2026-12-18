@@ -36,7 +36,6 @@ The island path and review scheduling are transparent local heuristics. They are
 | --- | --- | --- | --- | --- |
 | `VITE_SUPABASE_URL` | Yes | `C:\Users\Tribal Chief\Documents\Memorisle\.env.local` | Supabase API base URL used by the browser | Supabase Dashboard → Project Settings → API → Project URL |
 | `VITE_SUPABASE_ANON_KEY` | Yes | `C:\Users\Tribal Chief\Documents\Memorisle\.env.local` | Public browser key; RLS still applies | Same page → anon / publishable key |
-| `VITE_GOOGLE_CLIENT_ID` | For branded Google sign-in | `.env.local`, plus Cloudflare Workers Builds variables for `memorisle` and `memorisle-dev` | Public Google OAuth **Web client ID**; lets `/login` use Google Identity Services so Google's chooser shows your domain instead of the Supabase project URL. Without it, Continue with Google falls back to the Supabase OAuth redirect | Google Cloud → Credentials → OAuth 2.0 Client IDs → Web client |
 | `GEMINI_API_KEY` | Yes for AI | Local: `C:\Users\Tribal Chief\Documents\Memorisle\supabase\functions\.env` — Deployed: `npx supabase secrets set GEMINI_API_KEY=...` | PDF/image extraction, zone generation, quiz generation | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
 | `GEMINI_MODEL` | Optional | `supabase/functions/.env` (or Supabase secret) | Override the text model | Defaults to `gemini-3.5-flash-lite` |
 | `GEMINI_VISION_MODEL` | Optional | `supabase/functions/.env` (or Supabase secret) | Override the PDF/image model | Defaults to `gemini-3.5-flash` |
@@ -106,15 +105,13 @@ In **Authentication → Email Templates → Magic Link**, set the **Subject head
 - Set the **Site URL** to the exact production origin and keep localhost in the redirect list while developing.
 - Add a real SMTP provider under **Authentication → Emails → SMTP** so codes reach real users (Resend: host `smtp.resend.com`, port `465` or `587`, username `resend`, password = API key, sender on a verified domain). Supabase's built-in mailer only reaches project team members.
 
-To turn on **Continue with Google** (the button is already wired):
+To turn on **Continue with Google** (the button is already wired and returns to `/app`):
 
-1. Google Cloud Console → **APIs & Services → OAuth consent screen**: configure the screen and add `memorisle.com` as an authorized domain; publish the app when ready for all users.
-2. Create an **OAuth client ID** of type **Web application**. Add **Authorized JavaScript origins** `https://memorisle.com` and `http://localhost:5173` (plus `https://dev.memorisle.com` if used), and the **Authorized redirect URI** `https://<PROJECT_REF>.supabase.co/auth/v1/callback` (kept for the fallback redirect flow).
+1. Google Cloud Console → **APIs & Services → OAuth consent screen**: configure the screen and add your domain.
+2. Create an **OAuth client ID** of type **Web application** with authorized redirect URI `https://<PROJECT_REF>.supabase.co/auth/v1/callback`.
 3. Supabase → **Authentication → Providers → Google**: enable Google and paste the Client ID and Client Secret.
-4. Add the **Client ID** (not the secret) as `VITE_GOOGLE_CLIENT_ID` in `.env.local` and in the Cloudflare Workers Builds variables for both Workers, then rebuild. The login page then loads Google Identity Services and renders the official Google button; clicking it returns an ID token on this origin, which `supabase.auth.signInWithIdToken` exchanges for a session. Google's account chooser shows `memorisle.com`. Without this variable, the button falls back to the Supabase OAuth redirect (which works, but Google displays `<project-ref>.supabase.co`).
-5. Supabase → **Authentication → URL Configuration**: make sure `https://memorisle.com/app` (and `http://localhost:5173/app` locally) is covered by the redirect allow list for the fallback flow.
-6. Click **Continue with Google** on `/login`; a new account lands on onboarding, a returning one on the dashboard.
-   The CSP in `public/_headers` allows `https://accounts.google.com` for the Google script, button frame, styles and configuration, and `Cross-Origin-Opener-Policy` is `same-origin-allow-popups` so the Google popup can report the chosen account back.
+4. Supabase → **Authentication → URL Configuration**: make sure `https://memorisle.com/app` (and `http://localhost:5173/app` locally) is covered by the redirect allow list.
+5. Click **Continue with Google** on `/login`: it redirects with `prompt=select_account` and returns to `/app` with a session.
 
 In **Authentication → URL Configuration**, set:
 
