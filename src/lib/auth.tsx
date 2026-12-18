@@ -11,8 +11,12 @@ type AuthContextValue = {
   /** Sends a 6-digit sign-in / sign-up code. New emails create the account. */
   sendEmailCode: (email: string) => Promise<void>;
   verifyEmailCode: (email: string, token: string) => Promise<void>;
-  /** Redirects to Google and back to /app. Needs the Google provider enabled in Supabase. */
-  signInWithGoogle: () => Promise<void>;
+  /**
+   * Creates the session from a Google ID token issued for this app's own
+   * origin (see src/lib/google-oauth.ts). `nonce` is the raw value the browser
+   * generated; Supabase hashes it and checks it against the token.
+   */
+  signInWithGoogleIdToken: (credential: string, nonce: string) => Promise<void>;
   signOut: () => Promise<void>;
   /** Deletes the signed-in user and all of their data. */
   deleteAccount: () => Promise<void>;
@@ -84,14 +88,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const { error } = await supabase.auth.verifyOtp({ email, token, type: 'email' });
       if (error) throw error;
     },
-    signInWithGoogle: async () => {
+    signInWithGoogleIdToken: async (credential, nonce) => {
       if (!supabase) return;
-      const { error } = await supabase.auth.signInWithOAuth({
+      const { error } = await supabase.auth.signInWithIdToken({
         provider: 'google',
-        options: {
-          redirectTo: `${window.location.origin}/app`,
-          queryParams: { prompt: 'select_account' },
-        },
+        token: credential,
+        nonce,
       });
       if (error) throw error;
     },

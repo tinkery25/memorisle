@@ -36,6 +36,8 @@ The island path and review scheduling are transparent local heuristics. They are
 | --- | --- | --- | --- | --- |
 | `VITE_SUPABASE_URL` | Yes | `C:\Users\Tribal Chief\Documents\Memorisle\.env.local` | Supabase API base URL used by the browser | Supabase Dashboard → Project Settings → API → Project URL |
 | `VITE_SUPABASE_ANON_KEY` | Yes | `C:\Users\Tribal Chief\Documents\Memorisle\.env.local` | Public browser key; RLS still applies | Same page → anon / publishable key |
+| `VITE_GOOGLE_CLIENT_ID` | For Google sign-in | `.env.local`, plus Cloudflare Workers Builds variables for `memorisle` and `memorisle-dev` | Public Google OAuth **Web client ID**; the login page starts the Google authorization-code flow on your own origin with it | Google Cloud → Credentials → OAuth 2.0 Client IDs → Web client |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | For Google sign-in | Supabase Edge Function secrets (never `VITE_*`) | Used by the `google-signin` function to exchange the Google code for an ID token | Same Google OAuth client |
 | `GEMINI_API_KEY` | Yes for AI | Local: `C:\Users\Tribal Chief\Documents\Memorisle\supabase\functions\.env` — Deployed: `npx supabase secrets set GEMINI_API_KEY=...` | PDF/image extraction, zone generation, quiz generation | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
 | `GEMINI_MODEL` | Optional | `supabase/functions/.env` (or Supabase secret) | Override the text model | Defaults to `gemini-3.5-flash-lite` |
 | `GEMINI_VISION_MODEL` | Optional | `supabase/functions/.env` (or Supabase secret) | Override the PDF/image model | Defaults to `gemini-3.5-flash` |
@@ -44,7 +46,7 @@ The island path and review scheduling are transparent local heuristics. They are
 | `SUPABASE_SERVICE_ROLE_KEY` | Auto for two functions | Injected by the Edge runtime | Used only by `zone-quiz` (persist a generated quiz) and `delete-account` (remove Storage objects); never expose it to the browser | No action |
 | `APP_ORIGIN` | Recommended | `supabase/functions/.env` or a Supabase secret | Exact browser origin allowed by the functions' CORS responses. Defaults to `http://localhost:5173` | Your deployed site origin |
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | No | Not wired | Future billing only | Stripe Dashboard |
-| Google OAuth client ID/secret | No | Supabase Dashboard → Authentication → Providers | Optional social login; not exposed to Vite | Google Cloud Console |
+| Google OAuth client ID/secret | For Google sign-in | Supabase Dashboard → Authentication → Providers, plus Edge Function secrets `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | The provider lets Supabase trust the ID token; the function secrets exchange the code | Google Cloud Console |
 | SMTP credentials | Only for emailed links/codes | Supabase Dashboard → Authentication → Emails → SMTP | Delivers confirmation and sign-in-code emails to real users | Your email provider — **not** Office 365 SMTP, see [SMTP](#smtp-and-office-365) |
 
 **Rules**
@@ -105,16 +107,22 @@ In **Authentication → Email Templates → Magic Link**, set the **Subject head
 - Set the **Site URL** to the exact production origin and keep localhost in the redirect list while developing.
 - Add a real SMTP provider under **Authentication → Emails → SMTP** so codes reach real users (Resend: host `smtp.resend.com`, port `465` or `587`, username `resend`, password = API key, sender on a verified domain). Supabase's built-in mailer only reaches project team members.
 
-To turn on **Continue with Google** (the button is already wired and returns to `/app`):
+**Continue with Google** runs on your own origin, so Google's account chooser says "Choose an account to continue to memorisle.com" instead of the Supabase project URL:
 
-1. Google Cloud Console → **APIs & Services → OAuth consent screen**: configure the screen and add your domain.
-2. Create an **OAuth client ID** of type **Web application** with authorized redirect URI `https://<PROJECT_REF>.supabase.co/auth/v1/callback`.
-3. Supabase → **Authentication → Providers → Google**: enable Google and paste the Client ID and Client Secret.
-4. Supabase → **Authentication → URL Configuration**: make sure `https://memorisle.com/app` (and `http://localhost:5173/app` locally) is covered by the redirect allow list.
-5. Click **Continue with Google** on `/login`: it redirects with `prompt=select_account` and returns to `/app` with a session.
+1. Google Cloud Console → **APIs & Services → OAuth consent screen**: set the app name to Memorisle, add `memorisle.com` as an authorized domain, and publish the app (or keep it in Testing and add your Google account as a test user).
+2. Create an **OAuth client ID** of type **Web application**. In **Authorized redirect URIs** add `https://memorisle.com/login` (and `http://localhost:5173/login` for local work). Copy the Client ID and Client Secret.
+3. Supabase → **Authentication → Providers → Google**: enable Google and paste the Client ID (Supabase must trust the ID token issued for that client). The Client Secret can be pasted there too, but the built-in Supabase OAuth redirect is not used.
+4. Add the same public **Client ID** as `VITE_GOOGLE_CLIENT_ID` in `.env.local` and in the Cloudflare Workers Builds variables for `memorisle` and `memorisle-dev`, then redeploy.
+5. Set the Edge Function secrets and deploy the exchange function:
+   ```powershell
+   npx supabase@latest secrets set GOOGLE_CLIENT_ID=<client id> GOOGLE_CLIENT_SECRET=<client secret> --project-ref <PROJECT_REF>
+   npx supabase@latest functions deploy google-signin --project-ref <PROJECT_REF>
+   ```
+   `supabase/config.jsonc` marks `google-signin` as `verify_jwt = false` because the learner is not signed in yet. To allow extra origins (for example a dev host), also set `GOOGLE_ALLOWED_ORIGINS=https://dev.example,http://localhost:5173`.
+6. Click **Continue with Google** on `/login`: the browser goes to Google with `redirect_uri = https://memorisle.com/login`, PKCE, a random state and the SHA-256 hex digest of a random nonce; Google returns a one-time code to `/login`; the page sends it to `google-signin`, gets the ID token back and calls `supabase.auth.signInWithIdToken` (with the raw nonce, which Supabase hashes) to create the session. New accounts land on onboarding, returning ones on the dashboard.
 
-> **Why Google's account chooser says `ngmpbjlfeeltbllkewts.supabase.co`**
-> Supabase's hosted OAuth always uses the callback URI `https://<PROJECT_REF>.supabase.co/auth/v1/callback`, and Google shows that callback's hostname in "Choose an account to continue to …". It cannot be changed to `memorisle.com` while using Supabase's built-in Google provider: the only supported fix is Supabase **Custom Domains** (paid add-on, e.g. `auth.memorisle.com` → chooser shows that subdomain, then point `VITE_SUPABASE_URL` and Google's redirect URI at it). Replacing the flow with a custom Google OAuth code exchange on `memorisle.com` (an Edge Function trading the code for an ID token, then `signInWithIdToken`) can show `memorisle.com` without Supabase's add-on, at the cost of maintaining that exchange endpoint.
+> **How this differs from Supabase's built-in Google OAuth**
+> `signInWithOAuth` always redirects through `https://<PROJECT_REF>.supabase.co/auth/v1/callback`, and Google displays that callback hostname. The code-exchange flow above keeps the redirect on `memorisle.com`, which is why the chooser shows your domain. Supabase's alternative is the paid Custom Domains add-on, which shows a subdomain such as `auth.memorisle.com`.
 
 In **Authentication → URL Configuration**, set:
 
@@ -356,7 +364,7 @@ Memorisle/
 
 ## Known gaps vs. the full spec
 
-- Passwordless email-code auth (new emails create an account on first verification) plus a wired **Continue with Google** button; Apple is intentionally not shown yet.
+- Passwordless email-code auth (new emails create an account on first verification) and a Google authorization-code sign-in that runs on the app's own origin (`google-signin` Edge Function + `signInWithIdToken`); Apple is intentionally not shown yet.
 - The Google button needs the Google provider enabled in Supabase (see setup); until then it explains that Google sign-in is not switched on.
 - No password screens or password-reset email: the 6-digit email code is the only email path.
 - No billing/paywall code (Stripe variables are placeholders).

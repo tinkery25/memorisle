@@ -33,9 +33,11 @@ The client also ships a PWA manifest and a Workbox service worker (`vite-plugin-
 
 ## 2. Source map
 
-- `src/lib/supabase.ts` — browser client built from the two `VITE_*` values; `null` when unconfigured.
-- `src/lib/auth.tsx` — auth session: passwordless email code (`signInWithOtp` with `shouldCreateUser: true` + `verifyOtp({ type: 'email' })`), Google OAuth (`signInWithOAuth`, redirect back to `/app`), logout. Clears the query cache only when the signed-in account changes; visibility-triggered `SIGNED_IN` and `TOKEN_REFRESHED` events leave cached data alone.
-- `src/pages/login.tsx` — unified passwordless entry: a panda-on-the-route splash (`RouteIntro`, first visit per tab session, skipped for reduced motion), then one card with Continue with Google, a single email field and Continue with Email. A second card takes the masked six-box 6-digit code (auto-verifies at six digits, resend cooldown, error shake). New accounts land on the onboarding card; returning ones land on the dashboard. Also holds the illustrated poster panel for desktop.
+- `src/lib/supabase.ts` — browser Supabase client built from `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`; `null` when unconfigured.
+- `src/lib/auth.tsx` — auth session: passwordless email code (`signInWithOtp` with `shouldCreateUser: true` + `verifyOtp({ type: 'email' })`), `signInWithIdToken` for the Google ID token issued for this origin, logout. Clears the query cache only when the signed-in account changes; visibility-triggered `SIGNED_IN` and `TOKEN_REFRESHED` events leave cached data alone.
+- `src/lib/google-oauth.ts` — the browser half of Google sign-in: builds the authorization-code request (random `state`, PKCE `code_challenge`, SHA-256 **hex** nonce, `prompt=select_account`) with `redirect_uri` = `<origin>/login`, stores the pending request in `sessionStorage`, reads and validates the callback (`code`, `state`, 10-minute window, URL cleaned afterwards) and calls the `google-signin` Edge Function for the ID token.
+- `supabase/functions/google-signin/index.ts` — public Edge Function (`verify_jwt = false` in `supabase/config.jsonc`) that trades the Google authorization code for an ID token using `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, enforcing its own origin allow-list (`APP_ORIGIN`, optional `GOOGLE_ALLOWED_ORIGINS`) and checking the token's audience, issuer, expiry and nonce before returning it.
+- `src/pages/login.tsx` — unified passwordless entry: a panda-on-the-route splash (`RouteIntro`, first visit per tab session, skipped for reduced motion), then one card with the custom Continue with Google button, a single email field and Continue with Email. A second card takes the masked six-box 6-digit code (auto-verifies at six digits, resend cooldown, error shake). New accounts land on the onboarding card; returning ones land on the dashboard. On return from Google (`/login?code=…`) it strips the query parameters, exchanges the code through the `google-signin` function, signs in with the ID token and shows "Finishing Google sign-in…" meanwhile. Also holds the illustrated poster panel for desktop.
 - `src/components/brand.tsx` — the approved lockup: panda tile (`/logo-mark.png`) plus the swash wordmark with flag and swoosh (`/wordmark.png` on light surfaces, `/wordmark-light.png` on the dark login/sidebar panels). Used by the public header/footer, app shell, login, session welcome and 404.
 - `src/App.tsx` — public/app routes, catch-all 404 and the shared TanStack Query client defaults (`staleTime` 60 s, `gcTime` 30 min, no refetch on window focus).
 - `src/lib/api.ts` — typed Edge Function wrappers.
@@ -88,7 +90,7 @@ Dates are **local to the learner**, not UTC. Each profile stores an IANA `timezo
 
 ## 4. Edge Function contracts
 
-All product functions require `Authorization: Bearer <Supabase access token>` and support `OPTIONS`.
+All product functions require `Authorization: Bearer <Supabase access token>` and support `OPTIONS`. The one exception is `google-signin`, which runs before the learner has a session (`verify_jwt = false`) and authenticates the caller by origin, by the one-time Google code and by the ID token's audience, issuer, expiry and nonce.
 
 | Function | Method | Body | Purpose |
 | --- | --- | --- | --- |
@@ -104,6 +106,7 @@ All product functions require `Authorization: Bearer <Supabase access token>` an
 | `energy-refill` | POST | `{ method: "natural" \| "gems" }` | Apply time-based refill, or spend 40 gems for a full bar once per local day, and return countdown state |
 | `streak-freeze` | POST | `{ action: "buy" }` | Buy a streak freeze for gems (freezes are applied automatically when a day is missed) |
 | `claim-daily-quest` | POST | `{ questId }` | Pay a completed quest's gem reward once |
+| `google-signin` | POST (public) | `{ code, codeVerifier, nonce }` | Exchange a Google authorization code for a Google ID token (`signInWithIdToken` then creates the session) |
 
 AI functions:
 
@@ -185,7 +188,7 @@ npm run preview        # serve dist/ on http://localhost:4173
 ```
 
 - Output: `dist/`
-- Runtime values: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`
+- Runtime values: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_GOOGLE_CLIENT_ID` (public OAuth Web client ID; without it Continue with Google explains that the build is not configured)
 - Public HTML: `/`, `/about`, `/privacy`, `/terms` are prerendered; `/app*` and `/login` get the empty app shell from `worker/index.js`; unknown paths get the shell with a real 404
 - PWA: `dist/manifest.webmanifest`, `dist/sw.js`, `dist/registerSW.js` (assets precached, navigations always network)
 
@@ -209,14 +212,16 @@ npm run preview        # serve dist/ on http://localhost:4173
 16. Configure **Auth → Emails → SMTP** before inviting users outside the Supabase project. Do not use Microsoft 365 SMTP: GoTrue's Magic Link message is rejected by Exchange Online (`504` / `502 5.3.3`). Use a transactional provider.
 17. Keep the Site URL / redirect URLs pointed at the deployed origin for fallback links and confirmation emails.
 18. Set `GEMINI_API_KEY` and `APP_ORIGIN` as Edge Function secrets.
-19. Deploy all top-level directories under `supabase/functions/`.
+19. For Google sign-in: create a Google **Web application** OAuth client with `https://memorisle.com/login` (and `http://localhost:5173/login` for local work) in its **Authorized redirect URIs**; enable the Google provider in Supabase with that client; then set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as Edge Function secrets (plus `GOOGLE_ALLOWED_ORIGINS` for any extra origins) and `VITE_GOOGLE_CLIENT_ID` (the same Client ID) in `.env.local` and in the Cloudflare Workers Builds variables. `supabase/config.jsonc` already declares `google-signin` with `verify_jwt = false`.
+20. Deploy all top-level directories under `supabase/functions/` (this includes `google-signin`).
 
 ## 9. Security and operations
 
-- Auth is passwordless. `signInWithOtp({ email, options: { shouldCreateUser: true } })` emails a 6-digit token (the Magic Link template must include `{{ .Token }}`; **Confirm email** must be off, otherwise Supabase sends the Confirm signup link instead of the code on a new email's first request); `verifyOtp({ email, token, type: 'email' })` creates the session in the requesting tab and confirms the address. Unknown emails become accounts (the auth trigger creates `users`/`user_profiles` with `onboarded = false`, so the dashboard shows the onboarding card); known emails go straight to their map. Google uses `signInWithOAuth({ provider: 'google', options: { redirectTo: origin + '/app' } })` and needs the Google provider enabled in Supabase plus `/app` allowed in the redirect list. Session state comes from `onAuthStateChange`.
+- Auth is passwordless. `signInWithOtp({ email, options: { shouldCreateUser: true } })` emails a 6-digit token (the Magic Link template must include `{{ .Token }}`; **Confirm email** must be off, otherwise Supabase sends the Confirm signup link instead of the code on a new email's first request); `verifyOtp({ email, token, type: 'email' })` creates the session in the requesting tab and confirms the address. Unknown emails become accounts (the auth trigger creates `users`/`user_profiles` with `onboarded = false`, so the dashboard shows the onboarding card); known emails go straight to their map. Session state comes from `onAuthStateChange`.
+- Google sign-in runs on the app's own origin rather than Supabase's hosted OAuth callback, so Google's account chooser shows `memorisle.com` instead of `<project-ref>.supabase.co`. `src/lib/google-oauth.ts` redirects to `accounts.google.com/o/oauth2/v2/auth` with `redirect_uri = <origin>/login`, PKCE (`S256`), a random `state` and the SHA-256 **hex** digest of a random nonce; Google returns `?code=…&state=…` to `/login`; the page validates the state and the 10-minute window, calls the public `google-signin` Edge Function with the code, verifier and the same hex nonce, and signs in with `supabase.auth.signInWithIdToken({ provider: 'google', token, nonce })`, passing the **raw** nonce because Supabase hashes it with SHA-256 and compares that with the ID token's `nonce` claim. The function refuses origins outside `APP_ORIGIN` / `GOOGLE_ALLOWED_ORIGINS`, validates the request shape, exchanges the code with `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` (server-side only) and rejects tokens with the wrong audience, issuer, expiry or nonce. Supabase's Google provider must still be enabled with the same Client ID so the ID token is trusted.
 - The login screen is animated: a short splash where the panda walks the dotted route (once per tab session, skipped with `prefers-reduced-motion`) and a spring-slide between the email and code cards. The landing page layers CSS-only motion on top of the Field Atlas look: chunky 3D press buttons (`.btn-pop`), a scrolling feature ticker, a gliding hero panda with flowing dashed routes, scroll-linked `.reveal` sections (`animation-timeline: view()` where supported, visible without it), bouncing sample-quiz options with panda reactions and confetti. All of it stops under `prefers-reduced-motion`.
 - Account deletion runs through the `delete-account` Edge Function. It uses the service role to page through and remove the caller's Storage objects, then calls `delete_account_for(uid)` (SECURITY DEFINER, executable only by `service_role`, scoped to the authenticated caller). The RPC deletes the `public.users` row, cascading to profiles, islands, zones, quizzes, attempts, reviews and gem transactions, then deletes the `auth.users` row. The browser calling `delete_account()` is revoked. Accounts deleted from the Supabase dashboard or Admin API bypass the function; `scripts/cleanup-orphaned-storage.mjs` reports and removes those leftover `documents/<user-id>/` folders (dry run by default, `--delete` to remove).
-- Every function returns JSON through `jsonResponse()` (`_shared/cors.ts`), which adds the CORS headers to the actual response. A bare `Response.json()` works from curl but fails in the browser with “Failed to send a request to the Edge Function”.
+- Every function returns JSON with the CORS headers on the actual response, not only on the preflight. A bare `Response.json()` works from curl but fails in the browser with “Failed to send a request to the Edge Function”. Product functions use `jsonResponse()` (`_shared/cors.ts`); `google-signin` builds the same headers but allows `GOOGLE_ALLOWED_ORIGINS` and never reflects an origin outside that list.
 - Email delivery is the fragile part, not the credentials. Supabase's built-in mailer only reaches project team members, and Microsoft 365 rejects the Magic Link template; Resend SMTP is configured for the production project. The email code is now the only email sign-in path, so SMTP health matters for every email login.
 - Never log auth tokens, cookies, document contents, or binary uploads.
 - Keep the Storage bucket private.
@@ -233,7 +238,7 @@ npm run test:functions   # 14 deterministic function tests (quiz validation + da
 npm run test:e2e         # Playwright smoke tests (install browsers first)
 ```
 
-Install the browser once with `npx playwright install chromium`.
+Install the browser once with `npx playwright install chromium`. The Playwright suite has 26 tests on desktop and mobile, including the unified email entry, the mocked email-code verification for new (onboarding) and returning (dashboard) accounts, the Google callback error paths (cancelled, unmatched state) and the full Google authorization-code flow with Google, the `google-signin` function and the token endpoint mocked. That last test and the "no client ID" test read `VITE_GOOGLE_CLIENT_ID` from the shell or `.env.local` and skip the one that does not apply. The `google-signin` handler itself was exercised locally with Deno against a stubbed Google token endpoint (origin, shape, claims, nonce and exchange errors).
 
 Vite splits stable dependency groups into React/router, TanStack Query, Framer Motion, and icon chunks. Route pages are lazy-loaded so login and dashboard do not eagerly download upload, review, quiz, island, and profile screens.
 

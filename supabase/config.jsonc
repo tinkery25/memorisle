@@ -61,5 +61,14 @@
     "enabled": true,
     "policy": "per_worker",
     "deno_version": 2
+  },
+
+  "functions": {
+    // Called before the learner is signed in: the browser has no user JWT, so
+    // the platform JWT check must be off. The handler enforces its own origin
+    // allow-list and validates the Google ID token.
+    "google-signin": {
+      "verify_jwt": false
+    }
   }
 }

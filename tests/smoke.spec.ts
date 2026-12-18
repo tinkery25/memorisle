@@ -1,4 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
+import { existsSync, readFileSync } from 'node:fs';
+
+/** Vite only exposes VITE_* to the browser, so the tests read them from disk. */
+function envValue(name: string): string {
+  if (process.env[name]) return process.env[name] as string;
+  for (const file of ['.env.local', '.env']) {
+    if (!existsSync(file)) continue;
+    const line = readFileSync(file, 'utf8').split(/\r?\n/).find((entry) => entry.startsWith(`${name}=`));
+    if (line) return line.slice(name.length + 1).trim().replace(/^["']|["']$/g, '');
+  }
+  return '';
+}
 
 /**
  * Mocks a successful email-code sign-in so the new-account and returning-account
@@ -199,18 +211,85 @@ test('a verified code signs a returning account straight in', async ({ page }) =
   await expect(page.getByTestId('onboarding-card')).toHaveCount(0);
 });
 
-test('Continue with Google asks Supabase for the Google provider', async ({ page }) => {
-  const authorizeUrls: string[] = [];
-  await page.route('**/auth/v1/authorize**', (route) => {
-    authorizeUrls.push(route.request().url());
-    return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Google</title>' });
-  });
+const googleClientId = envValue('VITE_GOOGLE_CLIENT_ID');
+
+test('Continue with Google explains when the build has no client ID', async ({ page }) => {
+  test.skip(Boolean(googleClientId), 'This build has VITE_GOOGLE_CLIENT_ID, so the flow starts instead.');
   await page.goto('/login');
   await page.getByTestId('button-continue-google').click();
 
-  await expect.poll(() => authorizeUrls.length).toBeGreaterThan(0);
-  expect(authorizeUrls[0]).toContain('provider=google');
-  expect(decodeURIComponent(authorizeUrls[0])).toContain('/app');
+  await expect(page.getByTestId('text-login-error')).toContainText(/VITE_GOOGLE_CLIENT_ID/);
+});
+
+test('a cancelled Google sign-in returns to the form with a message', async ({ page }) => {
+  await page.goto('/login?error=access_denied&state=whatever');
+
+  await expect(page.getByTestId('text-login-error')).toContainText(/cancelled/i);
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test('a Google callback without a matching request is rejected', async ({ page }) => {
+  await page.goto('/login?code=abc123&state=not-the-stored-state');
+
+  await expect(page.getByTestId('text-login-error')).toContainText(/expired/i);
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test('Continue with Google signs in on this origin', async ({ page }) => {
+  test.skip(!googleClientId, 'Set VITE_GOOGLE_CLIENT_ID (in the shell that starts the tests) to run the Google code flow.');
+
+  await mockOtpSignIn(page, false);
+  let authorizeParams: URLSearchParams | null = null;
+  await page.route('https://accounts.google.com/o/oauth2/v2/auth**', (route) => {
+    const requestUrl = new URL(route.request().url());
+    authorizeParams = requestUrl.searchParams;
+    const state = requestUrl.searchParams.get('state') ?? '';
+    const origin = new URL(page.url()).origin;
+    const back = `${origin}/login?code=test-code&state=${encodeURIComponent(state)}`;
+    return route.fulfill({
+      status: 200,
+      contentType: 'text/html',
+      body: `<!doctype html><meta charset="utf-8"><script>location.replace(${JSON.stringify(back)});</script>`,
+    });
+  });
+  const functionBodies: string[] = [];
+  await page.route('**/functions/v1/google-signin', (route) => {
+    functionBodies.push(route.request().postData() ?? '');
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ idToken: 'fake-google-id-token' }) });
+  });
+  const tokenBodies: string[] = [];
+  await page.route('**/auth/v1/token**', (route) => {
+    tokenBodies.push(route.request().postData() ?? '');
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        access_token: 'fake-access-token',
+        token_type: 'bearer',
+        expires_in: 3600,
+        refresh_token: 'fake-refresh-token',
+        user: { id: '00000000-0000-4000-8000-000000000001', aud: 'authenticated', role: 'authenticated', email: 'learner@example.com', user_metadata: {} },
+      }),
+    });
+  });
+
+  await page.goto('/login');
+  const origin = new URL(page.url()).origin;
+  await page.getByTestId('button-continue-google').click();
+
+  await expect(page).toHaveURL(/\/app$/, { timeout: 20000 });
+  expect(authorizeParams?.get('client_id')).toBe(googleClientId);
+  expect(authorizeParams?.get('redirect_uri')).toBe(`${origin}/login`);
+  expect(authorizeParams?.get('response_type')).toBe('code');
+  expect(authorizeParams?.get('code_challenge_method')).toBe('S256');
+  expect(authorizeParams?.get('prompt')).toBe('select_account');
+  expect(authorizeParams?.get('scope')).toBe('openid email profile');
+  expect(authorizeParams?.get('nonce')).toMatch(/^[a-f0-9]{64}$/);
+  expect(functionBodies[0]).toContain('"code":"test-code"');
+  expect(functionBodies[0]).toMatch(/"codeVerifier":"[A-Za-z0-9\-._~]{43,128}"/);
+  expect(tokenBodies[0]).toContain('"id_token":"fake-google-id-token"');
+  expect(tokenBodies[0]).toMatch(/"nonce":"[A-Za-z0-9\-_]{20,}"/);
+  await expect(page.getByTestId('onboarding-card')).toBeVisible();
 });
 
 test('an unknown route lands on the lost-panda 404 and can go back home', async ({ page }) => {

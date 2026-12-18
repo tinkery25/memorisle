@@ -121,23 +121,30 @@ dev site before a session.
    `https://dev.memorisle.com`, redirect URLs
    `https://dev.memorisle.com/**` and `http://localhost:5173/**`.
    Production uses `https://memorisle.com` and the same localhost entry.
-   Google OAuth returns to `/app`, so both origins are already covered by the
-   wildcard entries.
+   Google returns the authorization code to `/login` on the same origin, so
+   both origins are already covered by the wildcard entries.
 7. **Continue with Google** (optional until the provider is ready): in Google
-   Cloud Console create a Web application OAuth client with redirect URI
-   `https://<PROJECT_REF>.supabase.co/auth/v1/callback`, then enable Google in
-   **Authentication -> Providers -> Google** and paste the Client ID/Secret.
-   The button is already wired on `/login`. Note: with Supabase's hosted OAuth
-   Google displays that callback hostname (`<PROJECT_REF>.supabase.co`) in its
-   account chooser; changing it requires Supabase Custom Domains (paid add-on)
-   or a custom OAuth code-exchange function on your own domain.
+   Cloud Console create a Web application OAuth client and add
+   `https://dev.memorisle.com/login` (and `https://memorisle.com/login` for
+   production, `http://localhost:5173/login` for local work) to its
+   **Authorized redirect URIs**. Enable Google in
+   **Authentication -> Providers -> Google** and paste the Client ID (and
+   Secret). The sign-in runs on the app's own origin: `/login` redirects to
+   Google with that redirect URI, the returned code goes to the public
+   `google-signin` Edge Function (`verify_jwt = false`), and the page creates
+   the session with `signInWithIdToken`. Google's account chooser therefore
+   shows your domain instead of `<PROJECT_REF>.supabase.co`.
 8. Edge Function secrets and deploy, using the **dev** project ref:
    ```powershell
    npx supabase@latest link --project-ref <DEV_PROJECT_REF>
    npx supabase@latest secrets set GEMINI_API_KEY=<key> --project-ref <DEV_PROJECT_REF>
    npx supabase@latest secrets set APP_ORIGIN=https://dev.memorisle.com --project-ref <DEV_PROJECT_REF>
+   npx supabase@latest secrets set GOOGLE_CLIENT_ID=<client id> GOOGLE_CLIENT_SECRET=<client secret> --project-ref <DEV_PROJECT_REF>
    npx supabase@latest functions deploy --project-ref <DEV_PROJECT_REF>
    ```
+   Add `GOOGLE_ALLOWED_ORIGINS=<extra origin>,<another origin>` only when one
+   project must accept more origins than `APP_ORIGIN` (for example a preview
+   URL or localhost).
 
 Local shell against the dev database:
 ```powershell
@@ -207,6 +214,7 @@ Create two projects from the same repository:
 | `NODE_VERSION` | `22` | `22` |
 | `VITE_SUPABASE_URL` | prod project URL | dev project URL |
 | `VITE_SUPABASE_ANON_KEY` | prod publishable key | dev publishable key |
+| `VITE_GOOGLE_CLIENT_ID` | Google OAuth Web client ID (public) | same Web client ID |
 | `NOINDEX` | *(not set)* | `1` |
 | Custom domain | `memorisle.com` | `dev.memorisle.com` |
 

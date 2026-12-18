@@ -9,6 +9,7 @@ import { RedPanda } from '@/components/red-panda';
 import { applyAppMeta } from '@/public/meta';
 import { APP_SHELL_META } from '@/public/site';
 import { useAuth } from '@/lib/auth';
+import { beginGoogleSignIn, exchangeGoogleCode, googleNonce, readGoogleCallback } from '@/lib/google-oauth';
 
 type Step = 'email' | 'code';
 type Working = 'google' | 'send' | 'verify' | null;
@@ -89,11 +90,25 @@ function describeVerifyError(error: unknown) {
 
 function describeGoogleError(error: unknown) {
   const text = rawMessage(error).toLowerCase();
-  if (text.includes('provider') || text.includes('not enabled') || text.includes('unsupported')) {
-    return 'Google sign-in is not switched on yet. Use Continue with Email for now.';
+  if (text.includes('not configured')) {
+    return 'Google sign-in is not set up on the server yet. Use Continue with Email for now.';
   }
-  return 'Google sign-in could not start. Try Continue with Email instead.';
+  if (text.includes('invalid or has expired') || text.includes('expired')) {
+    return 'That Google sign-in expired. Try again.';
+  }
+  if (text.includes('cancelled')) return 'Google sign-in was cancelled.';
+  if (text.includes('audience') || text.includes('invalid token') || text.includes('invalid jwt') || text.includes('not valid for this app')) {
+    return 'Google sign-in is not configured for this site yet. Make sure the same Google Client ID is set in Supabase, in the google-signin function and in VITE_GOOGLE_CLIENT_ID.';
+  }
+  if (text.includes('provider') || text.includes('not enabled') || text.includes('unsupported')) {
+    return 'Google sign-in is not switched on in Supabase yet. Use Continue with Email for now.';
+  }
+  if (text.includes('secure (https)')) return 'Google sign-in needs a secure (https) connection.';
+  return 'Google sign-in could not be completed. Try again, or use Continue with Email.';
 }
+
+/** Public Google OAuth Web client ID (safe in the browser bundle). */
+const GOOGLE_CLIENT_ID = ((import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? '').trim();
 
 function GoogleMark({ className = '' }: { className?: string }) {
   return (
@@ -236,7 +251,7 @@ function AuthPoster() {
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const { enabled, loading, session, sendEmailCode, verifyEmailCode, signInWithGoogle } = useAuth();
+  const { enabled, loading, session, sendEmailCode, verifyEmailCode, signInWithGoogleIdToken } = useAuth();
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -246,6 +261,8 @@ export default function LoginPage() {
   const [phase, setPhase] = useState<ForgePhase>('idle');
   const [cooldown, setCooldown] = useState(0);
   const [shakeTick, setShakeTick] = useState(0);
+  const [finishingGoogle, setFinishingGoogle] = useState(false);
+  const googleCallbackSeen = useRef(false);
   const codeInputRef = useRef<HTMLInputElement>(null);
   const [showIntro, setShowIntro] = useState(() => {
     try {
@@ -281,6 +298,32 @@ export default function LoginPage() {
     };
   }, [showIntro, dismissIntro]);
 
+  // Returning from Google: trade the authorization code for an ID token and
+  // create the Supabase session. Runs at most once per page load.
+  useEffect(() => {
+    if (googleCallbackSeen.current) return;
+    googleCallbackSeen.current = true;
+    const callback = readGoogleCallback();
+    if (callback.status === 'none') return;
+    dismissIntro();
+    if (callback.status === 'error') {
+      setError(callback.message);
+      return;
+    }
+    setFinishingGoogle(true);
+    void (async () => {
+      try {
+        const idToken = await exchangeGoogleCode(callback.code, callback.pending);
+        await signInWithGoogleIdToken(idToken, googleNonce(callback.pending));
+        // The auth listener sets the session and this page redirects to /app.
+      } catch (cause) {
+        console.error('Memorisle Google sign-in failed:', rawMessage(cause));
+        setError(describeGoogleError(cause));
+        setFinishingGoogle(false);
+      }
+    })();
+  }, [dismissIntro, signInWithGoogleIdToken]);
+
   useEffect(() => {
     if (session && phase === 'idle' && working !== 'verify') navigate('/app', { replace: true });
   }, [navigate, session, phase, working]);
@@ -297,7 +340,7 @@ export default function LoginPage() {
     return () => window.cancelAnimationFrame(frame);
   }, [step]);
 
-  const busy = loading || working !== null;
+  const busy = loading || working !== null || finishingGoogle;
   const clearFeedback = () => {
     setNotice('');
     setError('');
@@ -387,12 +430,20 @@ export default function LoginPage() {
 
   const continueWithGoogle = async () => {
     if (busy || !enabled) return;
-    setWorking('google');
     tapFeedback();
     clearFeedback();
+    if (!GOOGLE_CLIENT_ID) {
+      setError('Google sign-in is not configured on this build yet. Add VITE_GOOGLE_CLIENT_ID and redeploy.');
+      return;
+    }
+    setWorking('google');
     try {
-      await signInWithGoogle();
+      // Sends the browser to Google with this origin as the redirect URI; the
+      // page unloads, so nothing after this point runs until /login is loaded
+      // again with `?code=`.
+      await beginGoogleSignIn(GOOGLE_CLIENT_ID);
     } catch (cause) {
+      console.error('Memorisle Google sign-in could not start:', rawMessage(cause));
       setError(describeGoogleError(cause));
       setWorking(null);
     }
@@ -671,6 +722,16 @@ export default function LoginPage() {
               {!enabled && (
                 <p role="alert" className="mt-5 rounded-xl border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive">
                   Add the Supabase URL and anon key to enable secure sign-in.
+                </p>
+              )}
+
+              {finishingGoogle && !error && (
+                <p
+                  role="status"
+                  data-testid="text-google-finishing"
+                  className="mt-4 flex items-center gap-2 rounded-xl bg-primary/10 px-3 py-2 text-xs leading-relaxed text-primary"
+                >
+                  <Loader2 className="size-3.5 animate-spin" /> Finishing Google sign-in…
                 </p>
               )}
 
