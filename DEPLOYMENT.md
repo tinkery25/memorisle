@@ -127,7 +127,10 @@ dev site before a session.
    Cloud Console create a Web application OAuth client with redirect URI
    `https://<PROJECT_REF>.supabase.co/auth/v1/callback`, then enable Google in
    **Authentication -> Providers -> Google** and paste the Client ID/Secret.
-   The button is already wired on `/login`.
+   The button is already wired on `/login`. Note: with Supabase's hosted OAuth
+   Google displays that callback hostname (`<PROJECT_REF>.supabase.co`) in its
+   account chooser; changing it requires Supabase Custom Domains (paid add-on)
+   or a custom OAuth code-exchange function on your own domain.
 8. Edge Function secrets and deploy, using the **dev** project ref:
    ```powershell
    npx supabase@latest link --project-ref <DEV_PROJECT_REF>

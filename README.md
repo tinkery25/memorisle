@@ -113,6 +113,9 @@ To turn on **Continue with Google** (the button is already wired and returns to 
 4. Supabase → **Authentication → URL Configuration**: make sure `https://memorisle.com/app` (and `http://localhost:5173/app` locally) is covered by the redirect allow list.
 5. Click **Continue with Google** on `/login`: it redirects with `prompt=select_account` and returns to `/app` with a session.
 
+> **Why Google's account chooser says `ngmpbjlfeeltbllkewts.supabase.co`**
+> Supabase's hosted OAuth always uses the callback URI `https://<PROJECT_REF>.supabase.co/auth/v1/callback`, and Google shows that callback's hostname in "Choose an account to continue to …". It cannot be changed to `memorisle.com` while using Supabase's built-in Google provider: the only supported fix is Supabase **Custom Domains** (paid add-on, e.g. `auth.memorisle.com` → chooser shows that subdomain, then point `VITE_SUPABASE_URL` and Google's redirect URI at it). Replacing the flow with a custom Google OAuth code exchange on `memorisle.com` (an Edge Function trading the code for an ID token, then `signInWithIdToken`) can show `memorisle.com` without Supabase's add-on, at the cost of maintaining that exchange endpoint.
+
 In **Authentication → URL Configuration**, set:
 
 - **Site URL:** `https://your-domain.example` (production) or `http://localhost:5173` (local)
