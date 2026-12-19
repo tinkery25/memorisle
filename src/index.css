@@ -371,6 +371,28 @@
   .btn-pop-cream:active:not(:disabled) { box-shadow: 0 2px 0 hsl(162 38% 16%); }
   .btn-pop-cream:focus-visible { box-shadow: 0 6px 0 hsl(162 38% 16%), 0 0 0 4px hsl(var(--background) / .35); }
 
+  /* ForgeActionButton wearing the chunky pop pill while idle; while working
+     the button morphs to the ink track but keeps its bottom shadow so the
+     press feedback does not jump. */
+  .forge-pop {
+    border: 2px solid hsl(var(--primary));
+    box-shadow: 0 6px 0 hsl(162 38% 16%);
+    transition: transform .16s cubic-bezier(.2,.8,.2,1), box-shadow .16s cubic-bezier(.2,.8,.2,1), background-color .16s;
+  }
+  .forge-pop:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 8px 0 hsl(162 38% 16%); }
+  .forge-pop:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 2px 0 hsl(162 38% 16%); }
+  .forge-pop:focus-visible { outline: none; box-shadow: 0 6px 0 hsl(162 38% 16%), 0 0 0 4px hsl(var(--primary) / .25); }
+  .forge-pop[data-phase='idle']:disabled { opacity: .55; cursor: not-allowed; box-shadow: 0 3px 0 hsl(162 38% 16%); }
+  .forge-pop:not([data-phase='idle']):disabled { cursor: wait; box-shadow: 0 5px 0 hsl(162 38% 16%); }
+  .forge-pop:not([data-phase='idle']):not([data-phase='done']) { border-color: hsl(var(--foreground)); }
+  .forge-pop:hover:not(:disabled) .btn-pop-arrow { transform: translateX(4px); }
+  .forge-pop-light { border-color: hsl(var(--foreground)); box-shadow: 0 5px 0 hsl(var(--foreground)); }
+  .forge-pop-light:hover:not(:disabled) { box-shadow: 0 7px 0 hsl(var(--foreground)); }
+  .forge-pop-light:active:not(:disabled) { box-shadow: 0 2px 0 hsl(var(--foreground)); }
+  .forge-pop-light:focus-visible { box-shadow: 0 5px 0 hsl(var(--foreground)), 0 0 0 4px hsl(var(--foreground) / .2); }
+  .forge-pop-light[data-phase='idle']:disabled { box-shadow: 0 3px 0 hsl(var(--foreground)); }
+  .forge-pop-light:not([data-phase='idle']):disabled { box-shadow: 0 4px 0 hsl(var(--foreground)); }
+
   .float-soft { animation: float-soft 5.5s ease-in-out infinite; }
   .float-soft-delay { animation-delay: -2.6s; }
   .dash-flow { animation: dash-flow 1.3s linear infinite; }
@@ -831,7 +853,8 @@
     animation: none !important;
   }
   .btn-pop,
-  .btn-pop-arrow {
+  .btn-pop-arrow,
+  .forge-pop {
     transition: none !important;
   }
 }

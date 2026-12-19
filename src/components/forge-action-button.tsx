@@ -2,7 +2,7 @@ import { Check, Flag, Loader2, Lock, LockOpen, Pencil } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 export type ForgePhase = 'idle' | 'working' | 'unlocking' | 'done';
-export type ForgeTone = 'sidebar' | 'primary' | 'outline' | 'sidebar-outline' | 'danger';
+export type ForgeTone = 'sidebar' | 'primary' | 'outline' | 'sidebar-outline' | 'danger' | 'pop-primary' | 'pop-light';
 
 type Props = {
   phase: ForgePhase;
@@ -31,6 +31,8 @@ const TONE_IDLE: Record<ForgeTone, string> = {
   outline: 'border border-border bg-card text-primary',
   'sidebar-outline': 'border border-sidebar-border bg-transparent text-sidebar-foreground',
   danger: 'bg-destructive text-white',
+  'pop-primary': 'bg-primary text-primary-foreground',
+  'pop-light': 'bg-card text-foreground',
 };
 
 const TONE_STAMP: Record<ForgeTone, string> = {
@@ -39,6 +41,14 @@ const TONE_STAMP: Record<ForgeTone, string> = {
   outline: 'bg-primary text-primary-foreground',
   'sidebar-outline': 'bg-sidebar-primary text-sidebar-foreground',
   danger: 'bg-white text-destructive',
+  'pop-primary': 'bg-primary-foreground text-primary',
+  'pop-light': 'bg-primary text-primary-foreground',
+};
+
+/** The chunky 3D idle pill used on the public/login pages. */
+const TONE_POP: Partial<Record<ForgeTone, string>> = {
+  'pop-primary': 'forge-pop',
+  'pop-light': 'forge-pop forge-pop-light',
 };
 
 /**
@@ -104,7 +114,7 @@ export function ForgeActionButton({
         compact ? 'min-h-[38px] px-4 text-xs' : 'min-h-[52px] px-5 text-sm'
       } ${
         onTrack ? 'bg-foreground text-background ring-1 ring-sidebar-border' : TONE_IDLE[tone]
-      } ${disabled && !busy ? 'opacity-60' : ''} ${className}`}
+      } ${TONE_POP[tone] ?? ''} ${disabled && !busy ? 'opacity-60' : ''} ${className}`}
     >
       {phase === 'idle' && <span className="flex items-center justify-center gap-2">{idle}</span>}
 

@@ -1,9 +1,9 @@
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertCircle, ArrowLeft, ArrowRight, Compass, KeyRound, Loader2, LockKeyhole, Sparkles } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { AlertCircle, ArrowLeft, ArrowRight, Compass, KeyRound, LockKeyhole, Sparkles } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BrandMark } from '@/components/brand';
-import { ForgeActionButton, type ForgePhase } from '@/components/forge-action-button';
+import { ForgeActionButton, useForgePhase, type ForgePhase } from '@/components/forge-action-button';
 import { IslandScene } from '@/components/island-art';
 import { RedPanda } from '@/components/red-panda';
 import { applyAppMeta } from '@/public/meta';
@@ -262,6 +262,8 @@ export default function LoginPage() {
   const [cooldown, setCooldown] = useState(0);
   const [shakeTick, setShakeTick] = useState(0);
   const [finishingGoogle, setFinishingGoogle] = useState(false);
+  const [googlePhase, setGooglePhase] = useState<ForgePhase>('idle');
+  const sendForge = useForgePhase(900);
   const googleCallbackSeen = useRef(false);
   const codeInputRef = useRef<HTMLInputElement>(null);
   const [showIntro, setShowIntro] = useState(() => {
@@ -298,9 +300,25 @@ export default function LoginPage() {
     };
   }, [showIntro, dismissIntro]);
 
-  // Returning from Google: trade the authorization code for an ID token and
-  // create the Supabase session. Runs at most once per page load.
-  useEffect(() => {
+  const finishEntry = useCallback(async (startedAt: number, setStage: (stage: ForgePhase) => void) => {
+    const reduced = reducedMotion();
+    if (!reduced) {
+      const remaining = TRAVEL_MS - (performance.now() - startedAt);
+      if (remaining > 0) await delay(remaining);
+    }
+    setStage('unlocking');
+    await delay(reduced ? 120 : UNLOCK_MS);
+    setStage('done');
+    await delay(reduced ? 220 : CHECK_MS);
+    navigate('/app', { replace: true });
+  }, [navigate]);
+
+  // Returning from Google: trade the authorization code for an ID token,
+  // create the Supabase session, and let the Google button finish the forge
+  // sequence (pencil route → lock opens → check stamp) before entering /app.
+  // Layout effect so the idle button never paints for a frame on the return
+  // leg from Google: the forge track is already showing when /login appears.
+  useLayoutEffect(() => {
     if (googleCallbackSeen.current) return;
     googleCallbackSeen.current = true;
     const callback = readGoogleCallback();
@@ -310,23 +328,47 @@ export default function LoginPage() {
       setError(callback.message);
       return;
     }
+    const startedAt = performance.now();
     setFinishingGoogle(true);
+    setGooglePhase('working');
     void (async () => {
       try {
         const idToken = await exchangeGoogleCode(callback.code, callback.pending);
         await signInWithGoogleIdToken(idToken, googleNonce(callback.pending));
-        // The auth listener sets the session and this page redirects to /app.
+        await finishEntry(startedAt, setGooglePhase);
       } catch (cause) {
         console.error('Memorisle Google sign-in failed:', rawMessage(cause));
-        setError(describeGoogleError(cause));
+        setGooglePhase('idle');
         setFinishingGoogle(false);
+        setError(describeGoogleError(cause));
       }
     })();
-  }, [dismissIntro, signInWithGoogleIdToken]);
+  }, [dismissIntro, finishEntry, signInWithGoogleIdToken]);
+
+  // Back/forward cache: going to Google and pressing Back can restore this
+  // page mid-click. Put the button back so the learner can try again.
+  useEffect(() => {
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      setWorking((current) => (current === 'google' ? null : current));
+      setGooglePhase((current) => (current === 'idle' ? current : 'idle'));
+    };
+    window.addEventListener('pageshow', handlePageShow);
+    return () => window.removeEventListener('pageshow', handlePageShow);
+  }, []);
 
   useEffect(() => {
-    if (session && phase === 'idle' && working !== 'verify') navigate('/app', { replace: true });
-  }, [navigate, session, phase, working]);
+    if (
+      session &&
+      phase === 'idle' &&
+      googlePhase === 'idle' &&
+      working !== 'verify' &&
+      working !== 'google' &&
+      !finishingGoogle
+    ) {
+      navigate('/app', { replace: true });
+    }
+  }, [navigate, session, phase, googlePhase, working, finishingGoogle]);
 
   useEffect(() => {
     if (cooldown <= 0) return undefined;
@@ -355,16 +397,28 @@ export default function LoginPage() {
       return;
     }
     setWorking('send');
+    sendForge.begin();
     tapFeedback();
     clearFeedback();
+    const startedAt = performance.now();
     try {
       await sendEmailCode(value);
+      const reduced = reducedMotion();
+      if (!reduced) {
+        const remaining = TRAVEL_MS - (performance.now() - startedAt);
+        if (remaining > 0) await delay(remaining);
+      }
+      sendForge.succeed();
+      // Let the "Code sent" stamp land before sliding to the code card.
+      await delay(reduced ? 120 : CHECK_MS);
+      sendForge.fail();
       setEmail(value);
       setCode('');
       setStep('code');
       setCooldown(COOLDOWN_SECONDS);
       setNotice(`Code sent to ${value}.`);
     } catch (cause) {
+      sendForge.fail();
       console.error('Memorisle sign-in code request failed:', rawMessage(cause));
       setError(describeSendError(cause));
     } finally {
@@ -389,19 +443,6 @@ export default function LoginPage() {
     }
   };
 
-  const completeEntry = async (startedAt: number) => {
-    const reduced = reducedMotion();
-    if (!reduced) {
-      const remaining = TRAVEL_MS - (performance.now() - startedAt);
-      if (remaining > 0) await delay(remaining);
-    }
-    setPhase('unlocking');
-    await delay(reduced ? 120 : UNLOCK_MS);
-    setPhase('done');
-    await delay(reduced ? 220 : CHECK_MS);
-    navigate('/app', { replace: true });
-  };
-
   const verifyCode = async (candidate?: string) => {
     const token = (candidate ?? code).replace(/\D/g, '').slice(0, 6);
     if (working === 'verify' || phase !== 'idle') return;
@@ -417,7 +458,7 @@ export default function LoginPage() {
     try {
       await verifyEmailCode(email, token);
       setNotice('You’re in. Opening your map…');
-      await completeEntry(startedAt);
+      await finishEntry(startedAt, setPhase);
     } catch (cause) {
       setPhase('idle');
       setError(describeVerifyError(cause));
@@ -437,13 +478,15 @@ export default function LoginPage() {
       return;
     }
     setWorking('google');
+    setGooglePhase('working');
     try {
-      // Sends the browser to Google with this origin as the redirect URI; the
-      // page unloads, so nothing after this point runs until /login is loaded
-      // again with `?code=`.
+      // Let the forge track register before leaving for Google; the page
+      // unloads here and reloads /login?code=… when Google sends us back.
+      if (!reducedMotion()) await delay(TRAVEL_MS);
       await beginGoogleSignIn(GOOGLE_CLIENT_ID);
     } catch (cause) {
       console.error('Memorisle Google sign-in could not start:', rawMessage(cause));
+      setGooglePhase('idle');
       setError(describeGoogleError(cause));
       setWorking(null);
     }
@@ -514,24 +557,23 @@ export default function LoginPage() {
                     </p>
 
                     <div className="mt-7 space-y-4">
-                      <button
+                      <ForgeActionButton
                         type="button"
+                        phase={googlePhase}
                         onClick={() => void continueWithGoogle()}
                         disabled={busy || !enabled}
-                        data-testid="button-continue-google"
-                        data-busy={working === 'google'}
-                        className="btn-pop btn-pop-light min-h-[54px] w-full px-5 text-sm font-semibold"
-                      >
-                        {working === 'google' ? (
-                          <>
-                            <Loader2 className="size-4 animate-spin" /> Taking you to Google…
-                          </>
-                        ) : (
+                        testId="button-continue-google"
+                        tone="pop-light"
+                        marker="entry"
+                        workingLabel={finishingGoogle ? 'Finishing Google sign-in' : 'Taking you to Google'}
+                        unlockLabel="Map unlocked"
+                        doneLabel="You’re in"
+                        idle={
                           <>
                             <GoogleMark className="size-[18px]" /> Continue with Google
                           </>
-                        )}
-                      </button>
+                        }
+                      />
 
                       <div className="flex items-center gap-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/70">
                         <span className="h-px flex-1 bg-border" />
@@ -564,23 +606,21 @@ export default function LoginPage() {
                           placeholder="you@example.com"
                           className="mb-3 w-full rounded-2xl border-2 border-border bg-background px-4 py-3.5 text-base outline-none transition-colors placeholder:text-muted-foreground/45 focus:border-primary disabled:opacity-50"
                         />
-                        <button
+                        <ForgeActionButton
                           type="submit"
+                          phase={sendForge.phase}
                           disabled={busy || !enabled}
-                          data-testid="button-continue-email"
-                          data-busy={working === 'send'}
-                          className="btn-pop min-h-[54px] w-full px-6 text-sm font-semibold"
-                        >
-                          {working === 'send' ? (
-                            <>
-                              <Loader2 className="size-4 animate-spin" /> Sending your code…
-                            </>
-                          ) : (
+                          testId="button-continue-email"
+                          tone="pop-primary"
+                          marker="entry"
+                          workingLabel="Sending your code"
+                          doneLabel="Code sent"
+                          idle={
                             <>
                               Continue with Email <ArrowRight className="btn-pop-arrow size-4" />
                             </>
-                          )}
-                        </button>
+                          }
+                        />
                       </form>
                     </div>
 
@@ -722,16 +762,6 @@ export default function LoginPage() {
               {!enabled && (
                 <p role="alert" className="mt-5 rounded-xl border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive">
                   Add the Supabase URL and anon key to enable secure sign-in.
-                </p>
-              )}
-
-              {finishingGoogle && !error && (
-                <p
-                  role="status"
-                  data-testid="text-google-finishing"
-                  className="mt-4 flex items-center gap-2 rounded-xl bg-primary/10 px-3 py-2 text-xs leading-relaxed text-primary"
-                >
-                  <Loader2 className="size-3.5 animate-spin" /> Finishing Google sign-in…
                 </p>
               )}
 

@@ -178,14 +178,27 @@ test('login screen renders the Memorisle entry point', async ({ page }) => {
 
 test('Continue with Email sends a code and moves to the six-digit step', async ({ page }) => {
   const otpRequests: string[] = [];
-  await page.route('**/auth/v1/otp**', (route) => {
+  let releaseOtp: () => void = () => {};
+  const otpGate = new Promise<void>((resolve) => {
+    releaseOtp = resolve;
+  });
+  await page.route('**/auth/v1/otp**', async (route) => {
     otpRequests.push(route.request().postData() ?? '');
+    await otpGate;
     return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
   });
 
   await page.goto('/login');
   await page.getByTestId('input-login-email').fill('learner@example.com');
-  await page.getByTestId('button-continue-email').click();
+  const emailButton = page.getByTestId('button-continue-email');
+  await emailButton.click();
+
+  // The email button uses the same forge track + stamp as every other action.
+  await expect(emailButton).toHaveAttribute('data-phase', 'working');
+  await expect(emailButton).toContainText(/Sending your code/i);
+  releaseOtp();
+  await expect(emailButton).toHaveAttribute('data-phase', 'done');
+  await expect(emailButton).toContainText(/Code sent/i);
 
   await expect(page.getByTestId('input-login-code')).toBeVisible();
   await expect(page.getByTestId('button-verify-code')).toBeDisabled();
@@ -253,8 +266,13 @@ test('Continue with Google signs in on this origin', async ({ page }) => {
     });
   });
   const functionBodies: string[] = [];
-  await page.route('**/functions/v1/google-signin', (route) => {
+  let releaseGoogle: () => void = () => {};
+  const googleGate = new Promise<void>((resolve) => {
+    releaseGoogle = resolve;
+  });
+  await page.route('**/functions/v1/google-signin', async (route) => {
     functionBodies.push(route.request().postData() ?? '');
+    await googleGate;
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ idToken: 'fake-google-id-token' }) });
   });
   const tokenBodies: string[] = [];
@@ -275,8 +293,16 @@ test('Continue with Google signs in on this origin', async ({ page }) => {
 
   await page.goto('/login');
   const origin = new URL(page.url()).origin;
-  await page.getByTestId('button-continue-google').click();
+  const googleButton = page.getByTestId('button-continue-google');
+  await googleButton.click();
 
+  // Back on /login with the code: the Google button runs the forge sequence
+  // (pencil route → lock opens → check stamp) while the code is exchanged.
+  await expect(googleButton).toHaveAttribute('data-phase', 'working');
+  await expect(googleButton).toContainText(/Finishing Google sign-in/i);
+  releaseGoogle();
+  await expect(googleButton).toHaveAttribute('data-phase', 'done');
+  await expect(googleButton).toContainText(/You.re in/i);
   await expect(page).toHaveURL(/\/app$/, { timeout: 20000 });
   expect(authorizeParams?.get('client_id')).toBe(googleClientId);
   expect(authorizeParams?.get('redirect_uri')).toBe(`${origin}/login`);
