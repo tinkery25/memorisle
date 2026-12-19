@@ -10,6 +10,14 @@ import { ZoneCrossing } from '@/components/zone-crossing';
 import { AppShell, PageFrame, ProgressBar } from '@/components/memorisle-shell';
 import { ErrorState, LoadingState, errorMessage } from '@/components/states';
 
+function describeSubmitError(cause: unknown) {
+  const detail = errorMessage(cause);
+  if (/quiz was not found/i.test(detail)) {
+    return 'That quiz session has expired. Refresh the page to load a fresh set of questions.';
+  }
+  return detail || 'We could not save this session. Your answers are still here — try again.';
+}
+
 export default function QuizPage() {
   const { zoneId = '' } = useParams<{ zoneId: string }>();
   const setLocation = useNavigate();
@@ -30,10 +38,14 @@ export default function QuizPage() {
   const [selected, setSelected] = useState<number | null>(null);
   const [answers, setAnswers] = useState<number[]>([]);
   const [startedAt] = useState(() => Date.now());
+  const [submitError, setSubmitError] = useState('');
+  const requestedZone = useRef<string | null>(null);
   const forge = useForgePhase(900);
 
   useEffect(() => {
-    if (zoneId) generateQuiz.mutate({ zoneId }, { onSuccess: (canonical) => showQuiz(canonical) });
+    if (!zoneId || requestedZone.current === zoneId) return;
+    requestedZone.current = zoneId;
+    generateQuiz.mutate({ zoneId }, { onSuccess: (canonical) => showQuiz(canonical) });
   }, [zoneId]);
 
   if (zone.isError) return <AppShell><PageFrame><ErrorState detail={errorMessage(zone.error)} onRetry={() => zone.refetch()} /></PageFrame></AppShell>;
@@ -207,7 +219,10 @@ export default function QuizPage() {
   }
 
   const question = quiz.questions[questionIndex];
-  const choose = (index: number) => setSelected(index);
+  const choose = (index: number) => {
+    setSelected(index);
+    if (submitError) setSubmitError('');
+  };
   const continueQuiz = () => {
     if (selected === null) return;
     const nextAnswers = [...answers, selected];
@@ -217,6 +232,7 @@ export default function QuizPage() {
       setSelected(null);
       return;
     }
+    setSubmitError('');
     forge.begin();
     submitAttempt.mutate({
       data: {
@@ -233,7 +249,11 @@ export default function QuizPage() {
         forge.succeed();
         window.setTimeout(() => setResult(attemptResult), 560);
       },
-      onError: () => forge.fail(),
+      onError: (cause) => {
+        console.error('Memorisle quiz attempt failed:', errorMessage(cause));
+        forge.fail();
+        setSubmitError(describeSubmitError(cause));
+      },
     });
   };
 
@@ -284,6 +304,16 @@ export default function QuizPage() {
             );
           })}
         </div>
+        {submitError && (
+          <p
+            role="alert"
+            data-testid="text-quiz-submit-error"
+            className="mt-6 flex items-start gap-2 rounded-2xl border border-destructive/25 bg-destructive/5 px-4 py-3 text-xs leading-relaxed text-destructive"
+          >
+            <X className="mt-0.5 size-4 shrink-0" aria-hidden />
+            <span>{submitError}</span>
+          </p>
+        )}
         <div className="mt-8 flex justify-end">
           <ForgeActionButton
             type="button"

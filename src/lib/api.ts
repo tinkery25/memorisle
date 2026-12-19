@@ -78,8 +78,21 @@ export function getZone(zoneId: string) {
   return invoke<Zone>("zone-detail", { method: "POST", body: { zoneId } });
 }
 
+/**
+ * TanStack Query's retry and React's development double-effects can fire the
+ * same quiz request twice before the first returns. Share the in-flight promise
+ * per zone so the Edge Function (and Gemini quota) is called once from a tab.
+ */
+const zoneQuizInFlight = new Map<string, Promise<Quiz>>();
+
 export function generateZoneQuiz(zoneId: string) {
-  return invoke<Quiz>("zone-quiz", { method: "POST", body: { zoneId } });
+  const pending = zoneQuizInFlight.get(zoneId);
+  if (pending) return pending;
+  const request = invoke<Quiz>("zone-quiz", { method: "POST", body: { zoneId } }).finally(() => {
+    zoneQuizInFlight.delete(zoneId);
+  });
+  zoneQuizInFlight.set(zoneId, request);
+  return request;
 }
 
 export function createQuizAttempt(input: QuizAttemptInput) {

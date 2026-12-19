@@ -64,6 +64,7 @@ The client also ships a PWA manifest and a Workbox service worker (`vite-plugin-
 - `supabase/migrations/011_perf_indexes.sql` — indexes for the bulk zone/review reads.
 - `supabase/migrations/012_energy_always_costs.sql` - redefines `submit_quiz_attempt` so every first attempt on a zone costs one energy (no perfect-score refund); reviews/repeat attempts stay free.
 - `supabase/migrations/013_fix_auth_trigger_email_reuse.sql` - redefines `handle_new_memorisle_user` to delete an orphaned `public.users` row (left by a dashboard-deleted Auth user) before creating the new user/profile, so the same email can sign up again without hitting `users_email_key`.
+- `supabase/migrations/014_append_only_quiz_saves.sql` - `save_generated_quiz` no longer deletes existing quiz rows before inserting; each generation returns its own persisted id, concurrent quiz requests cannot invalidate each other, and `quiz_attempts` history is never cascaded away.
 - `supabase/functions/_shared/` — CORS, Gemini, auth (token claims), row mappers, quiz validation and pure learning aggregations (`learning.ts`).
 - `scripts/cleanup-orphaned-storage.mjs` — report/delete uploads whose Auth user was deleted outside the app.
 
@@ -132,7 +133,7 @@ The quiz prompt reuses questions that already exist in the source. Past papers a
 - normalized `correctOption` indexes;
 - JSON or fenced-JSON responses only.
 
-`zone-quiz` validates stored JSON before returning it. A malformed stored quiz is deleted and regenerated; it is never sent to a learner. The response carries only `id`, `prompt`, and `options`; both `correctOption` and `explanation` stay server-side because an explanation usually names the right answer. `quiz-attempts` validates the stored question shape again and computes correctness from stored options, ignoring any client-provided score or `isCorrect` value.
+`zone-quiz` validates stored JSON before returning it. `get_zone_quiz` ignores malformed stored quiz rows; `save_generated_quiz` appends a new quiz rather than deleting old ones, so a prepared quiz is never sent to a learner without a persisted row behind it and concurrent requests cannot invalidate each other. The browser shares one in-flight `zone-quiz` request per zone so duplicate mounts do not spend Gemini quota twice. The response carries only `id`, `prompt`, and `options`; both `correctOption` and `explanation` stay server-side because an explanation usually names the right answer. `quiz-attempts` validates the stored question shape again and computes correctness from stored options, ignoring any client-provided score or `isCorrect` value; if saving fails, the quiz page shows the error inline while keeping the selected answers so Finish session can be retried.
 
 `quiz-attempts` passes only ordered question indexes and selected option text to `submit_quiz_attempt`. The RPC reads the stored options and correct indexes again, so direct client calls cannot choose their own score.
 
