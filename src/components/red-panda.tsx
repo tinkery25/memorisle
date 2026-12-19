@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 /**
  * Pippin the red panda — the Memorisle mascot from the character sheet
  * (public/pippin/*.webp, cut out of the approved illustration at
@@ -66,10 +68,23 @@ export function RedPanda({
 }) {
   const art = POSE_ART[pose];
   const text = label ?? POSE_ALT[art];
+  // The explorer walk cycle is an animated WebP; honour reduced motion by
+  // swapping in the still first pose (CSS cannot pause an animated image).
+  const [reducedMotion, setReducedMotion] = useState(
+    () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches),
+  );
+  useEffect(() => {
+    const query = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (!query) return undefined;
+    const onChange = () => setReducedMotion(query.matches);
+    query.addEventListener?.('change', onChange);
+    return () => query.removeEventListener?.('change', onChange);
+  }, []);
+  const src = art === 'explorer' && reducedMotion ? '/pippin/explorer-static.webp' : `/pippin/${art}.webp`;
 
   return (
     <img
-      src={`/pippin/${art}.webp`}
+      src={src}
       alt={label ? text : ''}
       role={label ? 'img' : undefined}
       aria-hidden={label ? undefined : true}

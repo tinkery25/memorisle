@@ -638,9 +638,9 @@
 .panda--welcome {
   animation: pippin-wave 2.8s ease-in-out infinite;
 }
-.panda--explorer {
-  animation: pippin-trot 0.5s ease-in-out infinite;
-}
+/* The explorer's walk cycle lives in the animated WebP itself (four legs
+   stepping in diagonal pairs); the still swap for reduced motion is handled
+   in RedPanda because CSS cannot pause an animated image. */
 .panda--study {
   animation: pippin-breathe 3.4s ease-in-out infinite;
 }
@@ -660,15 +660,27 @@
   animation: pippin-droop 4.8s ease-in-out infinite;
 }
 
+/* Turn-around for gliding explorers: the .panda-glide parent travels out
+   and back over 12.8s (6.4s alternate); this wrapper flips Pippin at each
+   end of the route — through edge-on with a little hop — so he walks back
+   facing the way he came instead of moonwalking tail-first. */
+.panda-turn {
+  animation: pippin-turn 12.8s ease-in-out infinite;
+  transform-origin: 50% 60%;
+}
+@keyframes pippin-turn {
+  0%, 43% { transform: scaleX(1) translateY(0); }
+  47% { transform: scaleX(0.15) translateY(-3px); }
+  51% { transform: scaleX(-1) translateY(0); }
+  91% { transform: scaleX(-1) translateY(0); }
+  95% { transform: scaleX(-0.15) translateY(-3px); }
+  99%, 100% { transform: scaleX(1) translateY(0); }
+}
 @keyframes pippin-wave {
   0%, 100% { transform: translateY(0) rotate(0deg); }
   24% { transform: translateY(-2.4%) rotate(-1.6deg); }
   48% { transform: translateY(0) rotate(0.8deg); }
   68% { transform: translateY(-1.4%) rotate(-1deg); }
-}
-@keyframes pippin-trot {
-  0%, 100% { transform: translateY(0) rotate(-2.2deg); }
-  50% { transform: translateY(-2.2%) rotate(2.2deg); }
 }
 @keyframes pippin-breathe {
   0%, 100% { transform: translateY(0) scale(1, 1); }
@@ -778,6 +790,7 @@
   .float-soft,
   .dash-flow,
   .panda-glide,
+  .panda-turn,
   .pop-in,
   .shake-x,
   .wiggle-soft,

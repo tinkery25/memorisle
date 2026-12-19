@@ -101,7 +101,9 @@ function ExampleMap() {
           </svg>
           <div className="pointer-events-none absolute left-1/2 top-0 z-10 -translate-x-1/2">
             <div className="panda-glide">
-              <RedPanda pose="explorer" className="h-[68px] w-auto drop-shadow-[0_12px_18px_rgba(34,47,42,.18)]" />
+              <div className="panda-turn">
+                <RedPanda pose="explorer" className="h-[68px] w-auto drop-shadow-[0_12px_18px_rgba(34,47,42,.18)]" />
+              </div>
             </div>
           </div>
         </div>

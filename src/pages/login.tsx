@@ -224,7 +224,9 @@ function AuthPoster() {
           </div>
           <div className="absolute left-[41%] top-[34%] w-[120px]">
             <div className="panda-glide">
-              <RedPanda pose="explorer" className="h-[92px] w-auto drop-shadow-[0_10px_12px_rgba(34,47,42,.16)]" />
+              <div className="panda-turn">
+                <RedPanda pose="explorer" className="h-[92px] w-auto drop-shadow-[0_10px_12px_rgba(34,47,42,.16)]" />
+              </div>
             </div>
           </div>
           <div className="wiggle-soft absolute left-1 top-3 rounded-[10px] border border-border bg-background px-2.5 py-1.5 font-mono text-[8px] uppercase tracking-[0.12em] text-primary shadow-sm">

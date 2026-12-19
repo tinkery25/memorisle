@@ -177,6 +177,10 @@ export function ZoneWalker({
 
   if (!walkable) return null;
 
+  // The explorer art faces right; mirror him when this stretch of trail
+  // runs leftwards so he always walks towards where he is going.
+  const facingLeft = (samples[samples.length - 1]?.x ?? 0) < (samples[0]?.x ?? 0);
+
   return (
     <motion.div
       aria-hidden
@@ -216,10 +220,12 @@ export function ZoneWalker({
               : { duration: 0.5, ease: 'easeOut' }
           }
         >
-          <RedPanda
-            pose={phase === 'walk' ? 'explorer' : 'welcome'}
-            className="size-11 drop-shadow-[0_3px_0_rgba(35,65,78,0.16)]"
-          />
+          <div className={facingLeft && phase === 'walk' ? '-scale-x-100' : ''}>
+            <RedPanda
+              pose={phase === 'walk' ? 'explorer' : 'welcome'}
+              className="size-11 drop-shadow-[0_3px_0_rgba(35,65,78,0.16)]"
+            />
+          </div>
         </motion.div>
       </motion.div>
 

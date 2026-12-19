@@ -214,6 +214,21 @@ test('a verified code takes a new account through onboarding', async ({ page }) 
   await submitEmailCode(page);
 
   await expect(page.getByTestId('onboarding-card')).toBeVisible();
+  // Pippin asks one question at a time: name, daily minutes, reminder time.
+  await page.getByTestId('button-onboarding-continue').click();
+  await expect(page.getByText(/what do you want me to call you/i)).toBeVisible({ timeout: 15000 });
+  await page.getByTestId('input-onboarding-name').fill('Ada');
+  await page.getByTestId('button-onboarding-continue').click();
+  await page.getByTestId('onboarding-goal-10').click();
+  await page.getByTestId('button-onboarding-continue').click();
+  await page.getByTestId('button-reminder-19:00').click();
+  await page.getByTestId('button-onboarding-continue').click();
+  await expect(page.getByText(/Lovely, Ada/i)).toBeVisible();
+  await page.getByTestId('button-onboarding-save').click();
+  // The mocked profile endpoint never reflects the save, so the card stays;
+  // the forge stamp proves the save completed (in the app the refetched
+  // profile closes onboarding).
+  await expect(page.getByTestId('button-onboarding-save')).toHaveAttribute('data-phase', 'done');
 });
 
 test('a verified code signs a returning account straight in', async ({ page }) => {
