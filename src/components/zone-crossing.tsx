@@ -56,10 +56,10 @@ export function ZoneCrossing({
         </div>
         <div className="relative mt-3 flex flex-col items-center overflow-hidden rounded-[12px] bg-secondary/20 px-4 py-5 text-center">
           <Confetti pieces={22} />
-          <RedPanda pose="dance" className="size-24" label="Red panda dancing" />
+          <RedPanda pose="celebration" className="size-24" label="Pippin celebrating" />
           <p className="mt-3 font-display text-2xl leading-tight">Every zone crossed.</p>
           <p className="mt-1 max-w-xs text-xs leading-relaxed text-muted-foreground">
-            The red panda is dancing on the last stop. The whole island is yours.
+            Pippin is celebrating on the last stop. The whole island is yours.
           </p>
         </div>
       </section>
@@ -101,9 +101,9 @@ export function ZoneCrossing({
           style={{ left: phase === 'ready' ? 'calc(1.75rem - 1.5rem)' : 'calc(100% - 5.5rem)' }}
         >
           <RedPanda
-            pose={landed ? 'cheer' : 'walk'}
+            pose={landed ? 'celebration' : 'explorer'}
             className="size-12"
-            label={landed ? 'Red panda at the next zone' : 'Red panda walking to the next zone'}
+            label={landed ? 'Pippin at the next zone' : 'Pippin walking to the next zone'}
           />
         </div>
       </div>
@@ -132,7 +132,7 @@ export function ZoneCrossing({
             {destinationTitle ? <span className="text-muted-foreground"> · {destinationTitle}</span> : null}.
           </>
         ) : (
-          <span className="text-muted-foreground">The red panda is carrying you to the next stop.</span>
+          <span className="text-muted-foreground">Pippin is carrying you to the next stop.</span>
         )}
       </p>
     </section>

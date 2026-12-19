@@ -318,12 +318,12 @@ test('Continue with Google signs in on this origin', async ({ page }) => {
   await expect(page.getByTestId('onboarding-card')).toBeVisible();
 });
 
-test('an unknown route lands on the lost-panda 404 and can go back home', async ({ page }) => {
+test('an unknown route lands on the tired-pippin 404 and can go back home', async ({ page }) => {
   await page.goto('/this-island-does-not-exist');
 
   await expect(page.getByText(/off the map/i).first()).toBeVisible();
   await expect(page.getByRole('heading', { name: /This island isn.t on the map/i })).toBeVisible();
-  await expect(page.locator('.panda--lost')).toBeVisible();
+  await expect(page.locator('.panda--tired')).toBeVisible();
   await expect(page.getByText('/this-island-does-not-exist')).toBeVisible();
   await expect(page.getByTestId('link-not-found-home')).toBeVisible();
   await expect(page.getByTestId('link-not-found-app')).toBeVisible();

@@ -182,7 +182,7 @@ Requests are routed like this:
 | `/sitemap.xml`, `/robots.txt`, `/llms.txt`, `/assets/*` | Static assets |
 | `/app`, `/app/*`, `/login` | `app-shell.html` with `X-Robots-Tag: noindex` |
 | `/upload`, `/reviews`, `/profile`, `/islands/*`, `/review/*`, `/quiz/*` | `301` to the matching `/app/...` URL, query preserved |
-| Anything else | `app-shell.html` with a real `404` status, so the lost-panda page renders without a soft 404 |
+| Anything else | `app-shell.html` with a real `404` status, so the tired-Pippin page renders without a soft 404 |
 
 `wrangler.jsonc` keeps `not_found_handling: "none"`. Do **not** switch it to
 `"single-page-application"`: that answers every unknown URL with `index.html`
@@ -290,7 +290,7 @@ The current dashboard flow is **Workers & Pages -> Create -> Connect to Git**
     `dev.memorisle.com`.
 15. Smoke test both origins: `/`, `/about`, `/privacy`, `/terms`, `/login`,
     sign-in, upload a PDF, open an island, take a quiz, refresh `/app/reviews`
-    directly, visit a nonsense path (the lost-panda 404), then check DevTools
+    directly, visit a nonsense path (the tired-Pippin 404), then check DevTools
     for CSP or CORS errors.
 16. On the dev origin only, confirm `/robots.txt` says `Disallow: /` and the
     response carries `X-Robots-Tag: noindex`. On production, confirm

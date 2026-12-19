@@ -304,7 +304,7 @@ Memorisle/
 │  ├─ public/                  # landing, about, privacy, terms, metadata, SSR entry
 │  ├─ pages/                   # login, dashboard, upload, review, island, quiz, profile
 │  ├─ components/
-│  │  ├─ brand.tsx             # panda tile + swash Memorisle wordmark lockup
+│  │  ├─ brand.tsx             # Pippin tile + swash Memorisle wordmark lockup
 │  │  ├─ island-art.tsx        # SVG islands, rope bridge, stars
 │  │  ├─ island-archipelago.tsx # dashboard floating-island map
 │  │  ├─ zone-trail.tsx        # responsive zone path (board / stack)

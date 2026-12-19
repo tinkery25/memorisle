@@ -65,11 +65,6 @@ function LostScene() {
           <path className="lost-ripple" d="M312 358 C 322 353 333 353 343 358" />
         </g>
 
-        {/* the panda, standing on the mound */}
-        <svg x="132" y="99" width="196" height="196" overflow="visible">
-          <RedPanda pose="lost" />
-        </svg>
-
         {/* compass, needle undecided */}
         <g>
           <circle cx="384" cy="82" r="36" fill="#FBF6EC" stroke="#2E2925" strokeOpacity=".5" strokeWidth="1.6" />
@@ -87,6 +82,11 @@ function LostScene() {
           <circle cx="384" cy="82" r="2.8" fill="#2E2925" />
         </g>
       </svg>
+
+      {/* Pippin, host of the mound — out of energy after the long trek. */}
+      <div className="absolute left-[27%] top-[34.5%] w-[46%] drop-shadow-[0_10px_14px_rgba(34,47,42,.14)]">
+        <RedPanda pose="tired" className="w-full" />
+      </div>
 
       <span
         aria-hidden
@@ -139,7 +139,7 @@ export default function NotFound() {
               isn’t on <em className="text-primary">the map.</em>
             </h1>
             <p className="mt-6 max-w-md text-sm leading-relaxed text-muted-foreground">
-              The page you followed has drifted off the chart. Check the address, or let the panda walk you back to somewhere familiar.
+              The page you followed has drifted off the chart. Check the address, or let Pippin lead you back to somewhere familiar.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-3">

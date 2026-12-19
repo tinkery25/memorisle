@@ -159,7 +159,7 @@ function RouteIntro({ onDone }: { onDone: () => void }) {
             <circle cx="284" cy="50" r="5" fill="#5C7A5E" />
           </svg>
           <div className="auth-intro-panda absolute left-0 top-0">
-            <RedPanda pose="walk" className="h-[64px] w-auto drop-shadow-[0_8px_10px_rgba(34,47,42,.18)]" />
+            <RedPanda pose="explorer" className="h-[64px] w-auto drop-shadow-[0_8px_10px_rgba(34,47,42,.18)]" />
           </div>
         </div>
         <p className="auth-intro-tag mt-3 font-mono text-[9px] uppercase tracking-[0.2em] text-muted-foreground">
@@ -224,7 +224,7 @@ function AuthPoster() {
           </div>
           <div className="absolute left-[41%] top-[34%] w-[120px]">
             <div className="panda-glide">
-              <RedPanda pose="walk" className="h-[92px] w-auto drop-shadow-[0_10px_12px_rgba(34,47,42,.16)]" />
+              <RedPanda pose="explorer" className="h-[92px] w-auto drop-shadow-[0_10px_12px_rgba(34,47,42,.16)]" />
             </div>
           </div>
           <div className="wiggle-soft absolute left-1 top-3 rounded-[10px] border border-border bg-background px-2.5 py-1.5 font-mono text-[8px] uppercase tracking-[0.12em] text-primary shadow-sm">
@@ -530,7 +530,7 @@ export default function LoginPage() {
             <div className="pointer-events-none absolute -top-[86px] right-8 hidden select-none sm:block" aria-hidden>
               <div className="float-soft">
                 <RedPanda
-                  pose={step === 'code' ? 'rest' : 'cheer'}
+                  pose={step === 'code' ? 'study' : 'welcome'}
                   className="h-[96px] w-auto drop-shadow-[0_10px_12px_rgba(34,47,42,.18)]"
                 />
               </div>

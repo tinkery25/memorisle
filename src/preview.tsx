@@ -122,7 +122,7 @@ export default function Preview() {  return (
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">Design lab</p>
             <h1 className="mb-8 font-display text-5xl tracking-tight">The Quiet Archipelago</h1>
             <div className="mb-8 flex flex-wrap items-end gap-6 rounded-[18px] border border-border bg-card p-6">
-              {(['rest', 'walk', 'dance', 'cheer', 'lost'] as const).map((pose) => (
+              {(['welcome', 'explorer', 'study', 'streak', 'celebration', 'lightbulb', 'encourage', 'tired'] as const).map((pose) => (
                 <div key={pose} className="flex flex-col items-center gap-2">
                   <RedPanda pose={pose} className="h-36 w-auto" />
                   <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-muted-foreground">{pose}</span>

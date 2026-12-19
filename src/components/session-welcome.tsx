@@ -2,6 +2,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { ArrowRight, Compass, Flame, RotateCcw, Snowflake } from 'lucide-react';
 import type { UserProfile } from '@/lib/types';
 import { BrandMark } from '@/components/brand';
+import { RedPanda } from '@/components/red-panda';
 import { firstNameFor, greetingFor } from '@/lib/names';
 
 /**
@@ -103,6 +104,21 @@ export function SessionWelcome({
               />
             ))}
           </svg>
+          {/* Pippin waits at the end of the route: on fire with a live
+              streak, exploring when reviews are due, holding the banner
+              otherwise. */}
+          <motion.div
+            initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 1.05, ease: 'easeOut' }}
+            className="pointer-events-none absolute bottom-[46px] right-0 w-[92px]"
+            aria-hidden
+          >
+            <RedPanda
+              pose={profile.currentStreak > 1 ? 'streak' : reviewsDue > 0 ? 'explorer' : 'encourage'}
+              className="w-full drop-shadow-[0_8px_12px_rgba(34,47,42,.16)]"
+            />
+          </motion.div>
           <div className="mt-3 grid grid-cols-3 gap-2">
             {nodes.map(({ label, icon: Icon, tone }, index) => (
               <motion.div

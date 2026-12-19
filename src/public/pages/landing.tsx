@@ -99,9 +99,9 @@ function ExampleMap() {
             <circle cx="14" cy="20" r="3.5" fill="#B85E3B" opacity=".7" />
             <circle cx="164" cy="24" r="3.5" fill="#B85E3B" opacity=".7" />
           </svg>
-          <div className="pointer-events-none absolute left-1/2 top-2 -translate-x-1/2">
+          <div className="pointer-events-none absolute left-1/2 top-0 z-10 -translate-x-1/2">
             <div className="panda-glide">
-              <RedPanda pose="walk" className="h-[98px] w-auto drop-shadow-[0_12px_18px_rgba(34,47,42,.18)]" />
+              <RedPanda pose="explorer" className="h-[68px] w-auto drop-shadow-[0_12px_18px_rgba(34,47,42,.18)]" />
             </div>
           </div>
         </div>
@@ -217,7 +217,7 @@ function TrailIllustration() {
         <circle cx="402" cy="58" r="5" fill="#D9BE95" stroke="#2E2925" strokeOpacity=".35" />
       </svg>
       <div className="absolute left-[39%] top-[2%]">
-        <RedPanda pose="rest" className="h-[86px] w-auto" />
+        <RedPanda pose="welcome" className="h-[86px] w-auto" />
       </div>
       <div className="relative mt-1 flex justify-between gap-2 text-center">
         <div className="w-1/4">
@@ -498,17 +498,17 @@ function SampleQuiz() {
     setBurst(0);
   };
 
-  const pandaPose = finished ? 'dance' : answered ? (selectedCorrect ? 'cheer' : 'lost') : 'rest';
+  const pandaPose = finished ? 'celebration' : answered ? (selectedCorrect ? 'lightbulb' : 'tired') : 'study';
   const pandaKey = `${finished ? 'done' : questionIndex}-${answered ? (selectedCorrect ? 'right' : 'wrong') : 'idle'}`;
   const pandaLine = finished
     ? correctCount === SAMPLE_QUESTIONS.length
-      ? 'Flawless. The panda is dancing.'
+      ? 'Flawless. Pippin is celebrating.'
       : 'Every miss just booked a future review.'
     : answered
       ? selectedCorrect
         ? 'That is it — the idea stuck.'
         : 'Not quite. Now you know what to review.'
-      : 'The panda is waiting for your pick.';
+      : 'Pippin is waiting for your pick.';
 
   return (
     <section id="sample-quiz" className="scroll-mt-24 bg-sidebar text-sidebar-foreground">
@@ -760,7 +760,7 @@ function FinalCall() {
               <IslandScene theme="crystal" showStars={false} className="h-[135px] w-full rounded-[16px]" />
             </div>
             <div className="relative z-10 pb-6">
-              <RedPanda pose="dance" className="h-[190px] w-auto drop-shadow-[0_18px_25px_rgba(0,0,0,.22)]" />
+              <RedPanda pose="celebration" className="h-[190px] w-auto drop-shadow-[0_18px_25px_rgba(0,0,0,.22)]" />
             </div>
             <div className="absolute right-2 top-2 hidden rotate-2 rounded-[10px] border border-primary-foreground/20 bg-primary-foreground/10 px-3 py-2 sm:block">
               <p className="font-mono text-[8px] uppercase tracking-[0.12em] text-primary-foreground/60">Next stop</p>

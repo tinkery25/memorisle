@@ -127,7 +127,7 @@ function BoardStop({
             title="You are here"
             aria-label="You are here"
           >
-            <RedPanda pose="rest" className="size-10 drop-shadow-[0_3px_0_rgba(35,65,78,0.12)]" />
+            <RedPanda pose="welcome" className="size-10 drop-shadow-[0_3px_0_rgba(35,65,78,0.12)]" />
           </span>
         )}
         <svg
@@ -217,7 +217,7 @@ function StackStop({ zone, index, active }: { zone: Zone; index: number; active:
           </span>
           {active && (
             <span className="inline-flex items-center gap-1 rounded-full bg-secondary/40 px-2 py-0.5 text-[10px] font-semibold text-secondary-foreground">
-              <RedPanda pose="rest" className="size-4" />
+              <RedPanda pose="welcome" className="size-4" />
               You are here
             </span>
           )}

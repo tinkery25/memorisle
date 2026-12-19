@@ -217,7 +217,7 @@ export function ZoneWalker({
           }
         >
           <RedPanda
-            pose={phase === 'walk' ? 'walk' : 'cheer'}
+            pose={phase === 'walk' ? 'explorer' : 'welcome'}
             className="size-11 drop-shadow-[0_3px_0_rgba(35,65,78,0.16)]"
           />
         </motion.div>
