@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 /**
  * Pippin the red panda — the Memorisle mascot from the character sheet
@@ -118,7 +118,7 @@ export function RedPanda({
   const art = POSE_ART[pose];
   const text = label ?? POSE_ALT[art];
   const reducedMotion = useReducedMotion();
-  const hostRef = useRef<HTMLDivElement>(null);
+  const [hostRef, setHostRef] = useState<HTMLDivElement | null>(null);
   const [ready, setReady] = useState(false);
 
   const lottiePath =
@@ -130,7 +130,7 @@ export function RedPanda({
   const stillSrc = art === 'explorer' ? '/pippin/explorer-static.webp' : `/pippin/${art}.webp`;
 
   useEffect(() => {
-    if (reducedMotion || !hostRef.current) return undefined;
+    if (reducedMotion || !hostRef) return undefined;
     let destroyed = false;
     let animation: { destroy: () => void; setSpeed: (speed: number) => void } | null = null;
     void (async () => {
@@ -143,9 +143,9 @@ export function RedPanda({
           if (!response.ok) throw new Error(`lottie ${response.status}`);
           return response.json();
         });
-        if (destroyed || !hostRef.current) return;
+        if (destroyed || !hostRef) return;
         const anim = lottie.loadAnimation({
-          container: hostRef.current,
+          container: hostRef,
           renderer: 'svg',
           loop: true,
           autoplay: true,
@@ -163,8 +163,8 @@ export function RedPanda({
       destroyed = true;
       animation?.destroy();
     };
-    // Path/speed are stable per mount in practice; pose swaps that matter
-    // (sample quiz) remount via key, others (login peek) reload via deps.
+    // Keyed on the animation identity so pose/speed changes rebuild the
+    // player instead of leaving a blank container.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reducedMotion, lottiePath, speed]);
 
@@ -190,7 +190,7 @@ export function RedPanda({
       aria-label={label ? text : undefined}
       aria-hidden={label ? undefined : true}
     >
-      <div ref={hostRef} className="h-full w-full" aria-hidden />
+      <div key={`${lottiePath}:${speed}`} ref={setHostRef} className="h-full w-full" aria-hidden />
       {!ready && (
         <img
           src={stillSrc}

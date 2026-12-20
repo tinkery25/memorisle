@@ -61,8 +61,31 @@ export default defineConfig(({ isSsrBuild }) => ({
               // public page, the app shell, a 301 or a real 404, and a cached
               // 200 would hide all of that. Only assets are precached.
               navigateFallback: null,
-              globPatterns: ['**/*.{js,mjs,css,svg,png,webp,json,ico,webmanifest,woff2}'],
+              // Content-addressed JS/CSS/manifests are immutable and the
+              // precache manifest replaces them on update. Pippin's art and
+              // Lottie JSONs live at stable /public/ paths (their URLs don't
+              // change between deploys), so those must never be precached —
+              // otherwise an old service-worker keeps serving pre-deploy
+              // frames after a hard refresh. They go through runtime
+              // StaleWhileRevalidate below instead.
+              globPatterns: [
+                'assets/**/*.{js,mjs,css,svg,png,ico,woff2}',
+                'manifest.webmanifest',
+                '*.html',
+              ],
               runtimeCaching: [
+                {
+                  // Stable /public/ URLs (Pippin art, Lottie JSONs, wordmarks)
+                  // revalidate on every navigation: a hard refresh after a
+                  // deploy must never show pre-deploy sprites.
+                  urlPattern: /^https:\/\/[^\/]+\/(pippin|pippin-lottie|wordmark[^\/]*|logo[^\/]*)\//i,
+                  handler: 'StaleWhileRevalidate',
+                  options: {
+                    cacheName: 'memorisle-public',
+                    expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 14 },
+                    cacheableResponse: { statuses: [0, 200] },
+                  },
+                },
                 {
                   urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
                   handler: 'StaleWhileRevalidate',
