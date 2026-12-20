@@ -9,7 +9,15 @@ import { useEffect, useRef } from 'react';
 
 const SITE_KEY = ((import.meta.env.VITE_HCAPTCHA_SITE_KEY as string | undefined) ?? '').trim();
 
-export const captchaEnabled = SITE_KEY.length > 0;
+/**
+ * CAPTCHA is intentionally dormant for launch (no added friction). To turn
+ * it on: set this to true AND enable it in Supabase → Authentication →
+ * Attack Protection (the secret is already stored there). The widget,
+ * token plumbing in auth.tsx/login.tsx, and CSP allowances stay in place.
+ */
+const CAPTCHA_ACTIVE = false;
+
+export const captchaEnabled = CAPTCHA_ACTIVE && SITE_KEY.length > 0;
 
 type HCaptchaApi = {
   render: (

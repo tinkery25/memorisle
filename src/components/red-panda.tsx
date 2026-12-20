@@ -1,21 +1,18 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /**
  * Pippin the red panda — the Memorisle mascot from the character sheet
  * (public/pippin/*.webp, cut out of the approved illustration at
  * #E85A2D / #FFF6E6 / #2C1B18 / #F6B325 / #1E5C46).
  *
- * One artwork per job, so the pose always matches the moment:
- * `welcome` waves hello, `explorer` treks the trail in his pith hat,
- * `study` reads with his glasses on, `streak` runs with a flame in paw,
- * `celebration` leaps with a gem, `lightbulb` has just had an idea,
- * `encourage` holds the "KEEP GOING!" banner and `tired` naps on a
- * stack of books. The legacy pose names (`rest`, `walk`, `dance`,
- * `cheer`, `lost`) are kept as aliases so older call sites keep working.
- *
- * Motion lives in index.css: each pose gets its own small loop (trot,
- * breathing, celebration hop, sway, droop…) echoing the reference GIF,
- * and everything stops under `prefers-reduced-motion`.
+ * Motion follows the representation Duolingo ships: Bodymovin/Lottie JSON
+ * timelines (public/pippin-lottie/*.json) played by lottie-web. Each pose
+ * is an image layer with keyframed transform tracks sampled from the old
+ * CSS loops; the explorer is an image-sequence walk cycle (four legs in
+ * diagonal trot pairs) plus `explorer-turn`, a 6.4s timeline whose
+ * turnaround is baked from synthesized squash/hop frames — he walks out,
+ * turns around, and walks back inside one looping asset. The static WebP
+ * shows while the player loads and whenever reduced motion is preferred.
  */
 
 export type PandaPose =
@@ -57,19 +54,19 @@ const POSE_ALT: Record<PandaPose, string> = {
   tired: 'Pippin the red panda tired, asleep on books',
 };
 
-export function RedPanda({
-  pose = 'welcome',
-  className = '',
-  label,
-}: {
-  pose?: RedPandaPose;
-  className?: string;
-  label?: string;
-}) {
-  const art = POSE_ART[pose];
-  const text = label ?? POSE_ALT[art];
-  // The explorer walk cycle is an animated WebP; honour reduced motion by
-  // swapping in the still first pose (CSS cannot pause an animated image).
+/** Native aspect (w/h) of each pose's artwork, for sizing the player host. */
+const POSE_ASPECT: Record<PandaPose, number> = {
+  welcome: 464 / 478,
+  explorer: 300 / 224,
+  study: 474 / 476,
+  streak: 558 / 502,
+  celebration: 494 / 484,
+  lightbulb: 484 / 490,
+  encourage: 468 / 514,
+  tired: 566 / 460,
+};
+
+function useReducedMotion() {
   const [reducedMotion, setReducedMotion] = useState(
     () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches),
   );
@@ -80,27 +77,139 @@ export function RedPanda({
     query.addEventListener?.('change', onChange);
     return () => query.removeEventListener?.('change', onChange);
   }, []);
-  const src = art === 'explorer' && reducedMotion ? '/pippin/explorer-static.webp' : `/pippin/${art}.webp`;
+  return reducedMotion;
+}
+
+type LottiePlayer = {
+  loadAnimation: (params: {
+    container: HTMLElement;
+    renderer: string;
+    loop: boolean;
+    autoplay: boolean;
+    path?: string;
+    animationData?: unknown;
+    rendererSettings?: { preserveAspectRatio?: string };
+  }) => { destroy: () => void; setSpeed: (speed: number) => void };
+};
+let lottiePromise: Promise<LottiePlayer> | null = null;
+function loadLottie(): Promise<LottiePlayer> {
+  lottiePromise ??= import('lottie-web').then((mod) => {
+    const candidate = mod as unknown as { default?: LottiePlayer };
+    return candidate.default ?? (mod as unknown as LottiePlayer);
+  });
+  return lottiePromise;
+}
+
+export function RedPanda({
+  pose = 'welcome',
+  className = '',
+  label,
+  motion,
+  speed = 1,
+}: {
+  pose?: RedPandaPose;
+  className?: string;
+  label?: string;
+  /** Explorer only: 'turn' plays the walk-out/turn/walk-back timeline. */
+  motion?: 'walk' | 'turn';
+  /** Playback-rate multiplier for the Lottie timeline. */
+  speed?: number;
+}) {
+  const art = POSE_ART[pose];
+  const text = label ?? POSE_ALT[art];
+  const reducedMotion = useReducedMotion();
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+
+  const lottiePath =
+    art === 'explorer'
+      ? motion === 'turn'
+        ? '/pippin-lottie/explorer-turn.json'
+        : '/pippin-lottie/explorer-walk.json'
+      : `/pippin-lottie/${art}.json`;
+  const stillSrc = art === 'explorer' ? '/pippin/explorer-static.webp' : `/pippin/${art}.webp`;
+
+  useEffect(() => {
+    if (reducedMotion || !hostRef.current) return undefined;
+    let destroyed = false;
+    let animation: { destroy: () => void; setSpeed: (speed: number) => void } | null = null;
+    void (async () => {
+      try {
+        const lottie = await loadLottie();
+        // Fetch the JSON ourselves and hand over animationData: with `path`,
+        // lottie-web prefixes asset URLs with the JSON's directory, which
+        // breaks the absolute /pippin/... asset paths the JSONs declare.
+        const data = await fetch(lottiePath).then((response) => {
+          if (!response.ok) throw new Error(`lottie ${response.status}`);
+          return response.json();
+        });
+        if (destroyed || !hostRef.current) return;
+        const anim = lottie.loadAnimation({
+          container: hostRef.current,
+          renderer: 'svg',
+          loop: true,
+          autoplay: true,
+          animationData: data,
+          rendererSettings: { preserveAspectRatio: 'xMidYMid meet' },
+        });
+        animation = anim;
+        anim.setSpeed(speed);
+        setReady(true);
+      } catch {
+        // Keep the still image if the player chunk or JSON fails to load.
+      }
+    })();
+    return () => {
+      destroyed = true;
+      animation?.destroy();
+    };
+    // Path/speed are stable per mount in practice; pose swaps that matter
+    // (sample quiz) remount via key, others (login peek) reload via deps.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reducedMotion, lottiePath, speed]);
+
+  if (reducedMotion) {
+    return (
+      <img
+        src={stillSrc}
+        alt={label ? text : ''}
+        role={label ? 'img' : undefined}
+        aria-hidden={label ? undefined : true}
+        draggable={false}
+        decoding="async"
+        className={`panda panda--${art} select-none object-contain ${className}`}
+      />
+    );
+  }
 
   return (
-    <img
-      src={src}
-      alt={label ? text : ''}
+    <div
+      className={`panda panda--${art} relative select-none ${className}`}
+      style={{ aspectRatio: String(POSE_ASPECT[art]) }}
       role={label ? 'img' : undefined}
+      aria-label={label ? text : undefined}
       aria-hidden={label ? undefined : true}
-      draggable={false}
-      decoding="async"
-      className={`panda panda--${art} select-none object-contain ${className}`}
-    />
+    >
+      <div ref={hostRef} className="h-full w-full" aria-hidden />
+      {!ready && (
+        <img
+          src={stillSrc}
+          alt=""
+          aria-hidden
+          draggable={false}
+          decoding="async"
+          className="absolute inset-0 h-full w-full object-contain"
+        />
+      )}
+    </div>
   );
 }
 
 /**
- * An explorer who walks out along a route and turns around at the end.
- * Two stacked copies of the walk cycle (right-facing and mirrored) trade
- * places through a crouch-hop-squash turn (see .panda-turn in index.css),
- * so he reverses direction the way a drawn character would. The parent
- * .panda-glide drives translation; sync --turn-cycle to 2× its duration.
+ * An explorer who walks out along a route, turns around drawn-style, and
+ * walks back — all inside the `explorer-turn` Lottie timeline. The parent
+ * .panda-glide still drives translation (with a dwell at each end); speed
+ * keeps the gait matched when the glide duration differs from 3.2s.
  */
 export function ExplorerTurn({
   className = '',
@@ -108,20 +217,10 @@ export function ExplorerTurn({
 }: {
   /** Sizing classes for the explorer image (height + w-auto). */
   className?: string;
-  /** CSS duration for one full out-and-back cycle, e.g. '6.4s'. */
+  /** Full out-and-back cycle duration, e.g. '4.8s'; default timeline is 6.4s. */
   turnCycle?: string;
 }) {
-  return (
-    <span
-      className="panda-turn"
-      style={turnCycle ? ({ '--turn-cycle': turnCycle } as CSSProperties) : undefined}
-    >
-      <span className="panda-turn-right block">
-        <RedPanda pose="explorer" className={className} />
-      </span>
-      <span className="panda-turn-left" aria-hidden>
-        <RedPanda pose="explorer" className={`${className} -scale-x-100`} />
-      </span>
-    </span>
-  );
+  const seconds = turnCycle ? Number.parseFloat(turnCycle) : 6.4;
+  const speed = Number.isFinite(seconds) && seconds > 0 ? 6.4 / seconds : 1;
+  return <RedPanda pose="explorer" motion="turn" speed={speed} className={className} />;
 }

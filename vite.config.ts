@@ -61,7 +61,7 @@ export default defineConfig(({ isSsrBuild }) => ({
               // public page, the app shell, a 301 or a real 404, and a cached
               // 200 would hide all of that. Only assets are precached.
               navigateFallback: null,
-              globPatterns: ['**/*.{js,mjs,css,svg,png,webp,ico,webmanifest,woff2}'],
+              globPatterns: ['**/*.{js,mjs,css,svg,png,webp,json,ico,webmanifest,woff2}'],
               runtimeCaching: [
                 {
                   urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

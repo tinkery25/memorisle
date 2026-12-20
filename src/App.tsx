@@ -1,6 +1,5 @@
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { AnimatePresence, motion } from 'framer-motion';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -26,10 +25,11 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       // Every screen asking for the dashboard, profile, reviews or an island
-      // shares one cache entry. Within a minute of the first load, switching
-      // pages or coming back to the tab reuses it instead of calling the
-      // backend; mutations invalidate the keys they actually change.
-      staleTime: 60_000,
+      // shares one cache entry. For five minutes after first load, switching
+      // pages or returning to the tab reuses it instead of calling the
+      // backend (tab switches must not look like page refreshes); mutations
+      // invalidate the keys they actually change.
+      staleTime: 300_000,
       gcTime: 30 * 60_000,
       refetchOnWindowFocus: false,
       retry: 1,
@@ -38,14 +38,41 @@ const queryClient = new QueryClient({
     mutations: { retry: 0 },
   },
 });
-const Dashboard = lazy(() => import('@/pages/dashboard'));
-const IslandDetailPage = lazy(() => import('@/pages/island-detail'));
-const UploadPage = lazy(() => import('@/pages/upload'));
-const ReviewPage = lazy(() => import('@/pages/review'));
-const ReviewsPage = lazy(() => import('@/pages/reviews'));
-const QuizPage = lazy(() => import('@/pages/quiz'));
-const ProfilePage = lazy(() => import('@/pages/profile'));
+const pageLoaders = {
+  dashboard: () => import('@/pages/dashboard'),
+  islandDetail: () => import('@/pages/island-detail'),
+  upload: () => import('@/pages/upload'),
+  review: () => import('@/pages/review'),
+  reviews: () => import('@/pages/reviews'),
+  quiz: () => import('@/pages/quiz'),
+  profile: () => import('@/pages/profile'),
+} as const;
+const Dashboard = lazy(pageLoaders.dashboard);
+const IslandDetailPage = lazy(pageLoaders.islandDetail);
+const UploadPage = lazy(pageLoaders.upload);
+const ReviewPage = lazy(pageLoaders.review);
+const ReviewsPage = lazy(pageLoaders.reviews);
+const QuizPage = lazy(pageLoaders.quiz);
+const ProfilePage = lazy(pageLoaders.profile);
 const LoginPage = lazy(() => import('@/pages/login'));
+
+/** Warm every signed-in route chunk once, on idle, so first tab switches
+ *  never flash the Suspense fallback. */
+function usePrefetchAppPages(enabled: boolean) {
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let cancelled = false;
+    const run = () => {
+      if (!cancelled) Object.values(pageLoaders).forEach((load) => void load());
+    };
+    if ('requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(run, { timeout: 4000 });
+      return () => { cancelled = true; window.cancelIdleCallback(id); };
+    }
+    const timer = globalThis.setTimeout(run, 1500);
+    return () => { cancelled = true; globalThis.clearTimeout(timer); };
+  }, [enabled]);
+}
 
 function RouteLoading() {
   return <div className="grid min-h-[100dvh] place-items-center text-sm text-muted-foreground">Loading your study space…</div>;
@@ -130,11 +157,11 @@ function Router() {
 
 function ProtectedRoutes() {
   const { enabled, loading, session } = useAuth();
-  const location = useLocation();
+  usePrefetchAppPages(Boolean(session));
   if (!enabled) return <Navigate to="/login" replace />;
   if (loading) return <div className="grid min-h-[100dvh] place-items-center text-sm text-muted-foreground">Checking your study session…</div>;
   if (!session) return <Navigate to="/login" replace />;
-  return <AnimatePresence mode="wait" initial={false}><motion.div key={location.pathname} className="min-h-[100dvh]" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.22, ease: 'easeOut' }}><Outlet /></motion.div></AnimatePresence>;
+  return <Outlet />;
 }
 
 function RoutedErrorBoundary({ children }: { children: ReactNode }) {
