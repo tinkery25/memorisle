@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /**
  * Pippin the red panda — the Memorisle mascot from the character sheet
@@ -122,7 +122,7 @@ export function RedPanda({
   const art = POSE_ART[pose];
   const text = label ?? POSE_ALT[art];
   const reducedMotion = useReducedMotion();
-  const [hostRef, setHostRef] = useState<HTMLDivElement | null>(null);
+  const hostRef = useRef<HTMLDivElement | null>(null);
   const [ready, setReady] = useState(false);
 
   const lottiePath =
@@ -134,7 +134,7 @@ export function RedPanda({
   const stillSrc = art === 'explorer' ? '/pippin/explorer-static.webp' : `/pippin/${art}.webp`;
 
   useEffect(() => {
-    if (reducedMotion || !hostRef) return undefined;
+    if (reducedMotion || !hostRef.current) return undefined;
     let destroyed = false;
     let animation: { destroy: () => void; setSpeed: (speed: number) => void } | null = null;
     void (async () => {
@@ -147,9 +147,9 @@ export function RedPanda({
           if (!response.ok) throw new Error(`lottie ${response.status}`);
           return response.json();
         });
-        if (destroyed || !hostRef) return;
+        if (destroyed || !hostRef.current) return;
         const anim = lottie.loadAnimation({
-          container: hostRef,
+          container: hostRef.current,
           renderer: 'svg',
           loop: true,
           autoplay: true,
@@ -194,7 +194,7 @@ export function RedPanda({
       aria-label={label ? text : undefined}
       aria-hidden={label ? undefined : true}
     >
-      <div key={`${lottiePath}:${speed}`} ref={setHostRef} className="h-full w-full" aria-hidden />
+      <div key={`${lottiePath}:${speed}`} ref={hostRef} className="h-full w-full" aria-hidden />
       {!ready && (
         <img
           src={stillSrc}
