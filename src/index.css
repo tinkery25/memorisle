@@ -396,7 +396,7 @@
   .float-soft { animation: float-soft 5.5s ease-in-out infinite; }
   .float-soft-delay { animation-delay: -2.6s; }
   .dash-flow { animation: dash-flow 1.3s linear infinite; }
-  .panda-glide { animation: panda-glide 6.4s ease-in-out infinite alternate; }
+  .panda-glide { animation: panda-glide var(--glide-duration, 3.2s) ease-in-out infinite alternate; }
   .pop-in { animation: pop-in .4s cubic-bezier(.2,.9,.3,1.25) both; }
   .shake-x { animation: shake-x .42s cubic-bezier(.36,.07,.19,.97) both; }
   .wiggle-soft { animation: wiggle-soft 2.8s ease-in-out infinite; }
@@ -404,7 +404,7 @@
   .ticker:hover .ticker-track { animation-play-state: paused; }
   .auth-intro-logo { animation: auth-intro-logo .55s cubic-bezier(.2,.9,.3,1.25) both; }
   .auth-intro-route { stroke-dasharray: 6 10; animation: dash-flow 1.2s linear infinite; }
-  .auth-intro-panda { animation: auth-intro-panda 1.28s cubic-bezier(.3,.7,.35,1) both; }
+  .auth-intro-panda { animation: auth-intro-panda 2.6s cubic-bezier(.3,.7,.35,1) both; }
   .auth-intro-tag { animation: pop-in .45s ease .6s both; }
 
   /* Primary action: a quiet press and a thin ink sweep while work is in flight. */
@@ -528,6 +528,7 @@
 
 @keyframes panda-glide {
   0% { transform: translate(0, 0) rotate(-1deg); }
+  78% { transform: translate(74px, -8px) rotate(1.5deg); }
   100% { transform: translate(74px, -8px) rotate(1.5deg); }
 }
 
@@ -560,9 +561,9 @@
 
 @keyframes auth-intro-panda {
   0% { opacity: 0; transform: translate(-24px, 6px); }
-  14% { opacity: 1; }
-  48% { transform: translate(118px, -8px); }
-  100% { opacity: 1; transform: translate(252px, -14px); }
+  10% { opacity: 1; }
+  45% { transform: translate(58px, -6px); }
+  100% { opacity: 1; transform: translate(150px, -12px); }
 }
 
 /* Scroll-linked reveals, progressively enhanced: without scroll-driven
@@ -660,21 +661,44 @@
   animation: pippin-droop 4.8s ease-in-out infinite;
 }
 
-/* Turn-around for gliding explorers: the .panda-glide parent travels out
-   and back over 12.8s (6.4s alternate); this wrapper flips Pippin at each
-   end of the route — through edge-on with a little hop — so he walks back
-   facing the way he came instead of moonwalking tail-first. */
+/* Turn-around for gliding explorers. The .panda-glide parent walks out,
+   dwells at the far end, and walks back (alternate). Two stacked copies of
+   the walk cycle trade places mid-turn: the outbound sprite crouches,
+   hops, compresses edge-on and fades as the mirrored inbound sprite
+   expands out of the hop and lands with a squash — a drawn turnaround
+   read, not a paper flip. Cycle = 2 x --glide-duration. */
 .panda-turn {
-  animation: pippin-turn 12.8s ease-in-out infinite;
-  transform-origin: 50% 60%;
+  position: relative;
+  display: inline-block;
 }
-@keyframes pippin-turn {
-  0%, 43% { transform: scaleX(1) translateY(0); }
-  47% { transform: scaleX(0.15) translateY(-3px); }
-  51% { transform: scaleX(-1) translateY(0); }
-  91% { transform: scaleX(-1) translateY(0); }
-  95% { transform: scaleX(-0.15) translateY(-3px); }
-  99%, 100% { transform: scaleX(1) translateY(0); }
+.panda-turn-right {
+  animation: pippin-turn-right var(--turn-cycle, 6.4s) ease-in-out infinite;
+  transform-origin: 50% 92%;
+}
+.panda-turn-left {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  animation: pippin-turn-left var(--turn-cycle, 6.4s) ease-in-out infinite;
+  transform-origin: 50% 92%;
+}
+@keyframes pippin-turn-right {
+  0%, 40% { opacity: 1; transform: scale(1, 1) translateY(0) rotate(0deg); }
+  44% { opacity: 1; transform: scale(1.06, 0.92) translateY(1px) rotate(0deg); }
+  48% { opacity: 0; transform: scale(0.22, 1.05) translateY(-5px) rotate(-3deg); }
+  50%, 94% { opacity: 0; transform: scale(0.08, 1) translateY(-4px) rotate(-2deg); }
+  98% { opacity: 0; transform: scale(0.22, 1.05) translateY(-5px) rotate(2deg); }
+  100% { opacity: 1; transform: scale(1.05, 0.95) translateY(0) rotate(0deg); }
+}
+@keyframes pippin-turn-left {
+  0%, 44% { opacity: 0; transform: scale(0.22, 1.05) translateY(-5px) rotate(3deg); }
+  48% { opacity: 0; transform: scale(0.22, 1.05) translateY(-5px) rotate(3deg); }
+  52% { opacity: 1; transform: scale(1.05, 0.94) translateY(0) rotate(0deg); }
+  56%, 90% { opacity: 1; transform: scale(1, 1) translateY(0) rotate(0deg); }
+  94% { opacity: 1; transform: scale(1.06, 0.92) translateY(1px) rotate(0deg); }
+  98% { opacity: 0; transform: scale(0.22, 1.05) translateY(-5px) rotate(-3deg); }
+  100% { opacity: 0; transform: scale(0.22, 1.05) translateY(-5px) rotate(-3deg); }
 }
 @keyframes pippin-wave {
   0%, 100% { transform: translateY(0) rotate(0deg); }
@@ -791,6 +815,8 @@
   .dash-flow,
   .panda-glide,
   .panda-turn,
+  .panda-turn-right,
+  .panda-turn-left,
   .pop-in,
   .shake-x,
   .wiggle-soft,

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 
 /**
  * Pippin the red panda — the Memorisle mascot from the character sheet
@@ -92,5 +92,36 @@ export function RedPanda({
       decoding="async"
       className={`panda panda--${art} select-none object-contain ${className}`}
     />
+  );
+}
+
+/**
+ * An explorer who walks out along a route and turns around at the end.
+ * Two stacked copies of the walk cycle (right-facing and mirrored) trade
+ * places through a crouch-hop-squash turn (see .panda-turn in index.css),
+ * so he reverses direction the way a drawn character would. The parent
+ * .panda-glide drives translation; sync --turn-cycle to 2× its duration.
+ */
+export function ExplorerTurn({
+  className = '',
+  turnCycle,
+}: {
+  /** Sizing classes for the explorer image (height + w-auto). */
+  className?: string;
+  /** CSS duration for one full out-and-back cycle, e.g. '6.4s'. */
+  turnCycle?: string;
+}) {
+  return (
+    <span
+      className="panda-turn"
+      style={turnCycle ? ({ '--turn-cycle': turnCycle } as CSSProperties) : undefined}
+    >
+      <span className="panda-turn-right block">
+        <RedPanda pose="explorer" className={className} />
+      </span>
+      <span className="panda-turn-left" aria-hidden>
+        <RedPanda pose="explorer" className={`${className} -scale-x-100`} />
+      </span>
+    </span>
   );
 }

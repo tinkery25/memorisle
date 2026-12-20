@@ -18,7 +18,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { IslandScene } from '@/components/island-art';
 import { Confetti } from '@/components/celebration';
-import { RedPanda } from '@/components/red-panda';
+import { ExplorerTurn, RedPanda } from '@/components/red-panda';
 import { HOW_IT_WORKS, LANDING_FAQS } from '../site';
 import { SectionHeading } from '../public-layout';
 
@@ -101,9 +101,7 @@ function ExampleMap() {
           </svg>
           <div className="pointer-events-none absolute left-1/2 top-0 z-10 -translate-x-1/2">
             <div className="panda-glide">
-              <div className="panda-turn">
-                <RedPanda pose="explorer" className="h-[68px] w-auto drop-shadow-[0_12px_18px_rgba(34,47,42,.18)]" />
-              </div>
+              <ExplorerTurn className="h-[68px] w-auto drop-shadow-[0_12px_18px_rgba(34,47,42,.18)]" />
             </div>
           </div>
         </div>

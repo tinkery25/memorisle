@@ -34,7 +34,7 @@ export function ZoneCrossing({
     }
     setPhase('ready');
     const start = window.setTimeout(() => setPhase('walking'), 180);
-    const land = window.setTimeout(() => setPhase('landed'), 2500);
+    const land = window.setTimeout(() => setPhase('landed'), 3450);
     return () => {
       window.clearTimeout(start);
       window.clearTimeout(land);
@@ -96,13 +96,13 @@ export function ZoneCrossing({
         <div
           data-testid="red-panda-walker"
           className={`absolute bottom-1.5 z-10 transition-[left] ease-in-out ${
-            phase === 'ready' ? 'duration-0' : 'duration-[2200ms]'
+            phase === 'ready' ? 'duration-0' : 'duration-[3200ms]'
           }`}
           style={{ left: phase === 'ready' ? 'calc(1.75rem - 1.5rem)' : 'calc(100% - 5.5rem)' }}
         >
           <RedPanda
             pose={landed ? 'celebration' : 'explorer'}
-            className="size-12"
+            className="h-14 w-auto"
             label={landed ? 'Pippin at the next zone' : 'Pippin walking to the next zone'}
           />
         </div>

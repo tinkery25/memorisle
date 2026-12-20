@@ -1,12 +1,12 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertCircle, ArrowLeft, ArrowRight, Compass, KeyRound, LockKeyhole, Sparkles } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BrandMark } from '@/components/brand';
 import { CaptchaWidget, captchaEnabled } from '@/components/captcha-widget';
 import { ForgeActionButton, useForgePhase, type ForgePhase } from '@/components/forge-action-button';
 import { IslandScene } from '@/components/island-art';
-import { RedPanda } from '@/components/red-panda';
+import { ExplorerTurn, RedPanda } from '@/components/red-panda';
 import { applyAppMeta } from '@/public/meta';
 import { APP_SHELL_META } from '@/public/site';
 import { useAuth } from '@/lib/auth';
@@ -230,10 +230,14 @@ function AuthPoster() {
             </p>
           </div>
           <div className="absolute left-[41%] top-[34%] w-[120px]">
-            <div className="panda-glide">
-              <div className="panda-turn">
-                <RedPanda pose="explorer" className="h-[92px] w-auto drop-shadow-[0_10px_12px_rgba(34,47,42,.16)]" />
-              </div>
+            <div
+              className="panda-glide"
+              style={{ '--glide-duration': '2.4s' } as CSSProperties}
+            >
+              <ExplorerTurn
+                turnCycle="4.8s"
+                className="h-[92px] w-auto drop-shadow-[0_10px_12px_rgba(34,47,42,.16)]"
+              />
             </div>
           </div>
           <div className="wiggle-soft absolute left-1 top-3 rounded-[10px] border border-border bg-background px-2.5 py-1.5 font-mono text-[8px] uppercase tracking-[0.12em] text-primary shadow-sm">
@@ -324,7 +328,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (!showIntro) return undefined;
-    const timer = window.setTimeout(dismissIntro, 1500);
+    const timer = window.setTimeout(dismissIntro, 2900);
     const skip = (event: KeyboardEvent) => {
       if (event.key === 'Escape' || event.key === 'Enter' || event.key === ' ') dismissIntro();
     };

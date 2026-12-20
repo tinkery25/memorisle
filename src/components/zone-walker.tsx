@@ -10,7 +10,7 @@ type Phase = 'wait' | 'board' | 'walk' | 'hop' | 'settle';
 const HOLD_MS = 1200;
 const BOARD_MS = 360;
 /** After the pause: board hop + walk (up to 3.6s) + perch hop + settle. */
-export const WALKER_SAFETY_MS = 9000;
+export const WALKER_SAFETY_MS = 11000;
 
 const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
@@ -111,8 +111,9 @@ export function ZoneWalker({
           : total + Math.hypot(point.x - samples[index - 1].x, point.y - samples[index - 1].y),
       0,
     );
-    // Slower than the old crossing so the walk reads as a walk, not a jump.
-    const walkDuration = clamp(distance / 180, 1.8, 3.6) * 1000;
+    // Gait-paced: ~38px/s at this size, so footfalls roughly match ground
+    // speed instead of skating. Capped so long trails stay snappy.
+    const walkDuration = clamp(distance / 38, 2.4, 6.0) * 1000;
     const lastIndex = samples.length - 1;
     let raf = 0;
     let startedAt: number | null = null;
@@ -216,14 +217,19 @@ export function ZoneWalker({
           }
           transition={
             phase === 'walk'
-              ? { duration: 0.44, repeat: Infinity, ease: 'easeInOut' }
+              ? { duration: 0.6, repeat: Infinity, ease: 'easeInOut' }
               : { duration: 0.5, ease: 'easeOut' }
           }
         >
-          <div className={facingLeft && phase === 'walk' ? '-scale-x-100' : ''}>
+          <div
+            style={{
+              transform: facingLeft ? 'scaleX(-1)' : 'none',
+              transition: 'transform 350ms ease',
+            }}
+          >
             <RedPanda
               pose={phase === 'walk' ? 'explorer' : 'welcome'}
-              className="size-11 drop-shadow-[0_3px_0_rgba(35,65,78,0.16)]"
+              className="h-12 w-auto drop-shadow-[0_3px_0_rgba(35,65,78,0.16)]"
             />
           </div>
         </motion.div>

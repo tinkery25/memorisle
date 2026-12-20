@@ -13,10 +13,30 @@ function envValue(name: string): string {
 }
 
 /**
+ * Replaces the real hCaptcha script (loaded when VITE_HCAPTCHA_SITE_KEY is
+ * set in .env.local) with a stub that immediately returns a test token, so
+ * OTP/Google flows can be exercised headlessly.
+ */
+async function stubCaptcha(page: Page) {
+  await page.route('https://js.hcaptcha.com/**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/javascript',
+      body: `window.hcaptcha = {
+        render: (el, params) => { if (params && params.callback) params.callback('test-captcha-token'); return 'test-widget'; },
+        remove: () => {},
+        reset: () => {},
+      };`,
+    }),
+  );
+}
+
+/**
  * Mocks a successful email-code sign-in so the new-account and returning-account
  * destinations can be checked without touching Supabase.
  */
 async function mockOtpSignIn(page: Page, onboarded: boolean) {
+  await stubCaptcha(page);
   const userId = '00000000-0000-4000-8000-000000000001';
   const now = new Date().toISOString();
   const profile = {
@@ -177,6 +197,7 @@ test('login screen renders the Memorisle entry point', async ({ page }) => {
 });
 
 test('Continue with Email sends a code and moves to the six-digit step', async ({ page }) => {
+  await stubCaptcha(page);
   const otpRequests: string[] = [];
   let releaseOtp: () => void = () => {};
   const otpGate = new Promise<void>((resolve) => {
