@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { Toaster } from '@/components/ui/toaster';
@@ -76,6 +76,31 @@ function usePrefetchAppPages(enabled: boolean) {
 
 function RouteLoading() {
   return <div className="grid min-h-[100dvh] place-items-center text-sm text-muted-foreground">Loading your study space…</div>;
+}
+
+/**
+ * A service worker installed by an older build keeps serving its cached
+ * Pippin art/Lottie JSONs after a deploy (stable /public/ URLs), which made
+ * the mascot vanish or play pre-gallop frames on refresh. Once a newer SW
+ * exists, drop the old controller and reload once so the new precache and
+ * runtime rules take over.
+ */
+function useServiceWorkerRefresh() {
+  const checking = useRef(false);
+  useEffect(() => {
+    if (checking.current || !('serviceWorker' in navigator)) return undefined;
+    checking.current = true;
+    void navigator.serviceWorker.getRegistration().then(async (registration) => {
+      if (!registration) return;
+      await registration.update().catch(() => undefined);
+      if (registration.waiting) {
+        navigator.serviceWorker.controller?.postMessage({ type: 'SKIP_WAITING' });
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          window.location.reload();
+        }, { once: true });
+      }
+    }).catch(() => undefined);
+  }, []);
 }
 
 /** Old bookmarks keep their query string, then land on the /app route. */
@@ -168,7 +193,8 @@ function RoutedErrorBoundary({ children }: { children: ReactNode }) {
   return <ErrorBoundary>{children}</ErrorBoundary>;
 }
 
-function App() {
+function AppInner() {
+  useServiceWorkerRefresh();
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
@@ -181,6 +207,10 @@ function App() {
       </AuthProvider>
     </QueryClientProvider>
   );
+}
+
+function App() {
+  return <AppInner />;
 }
 
 export default App;
