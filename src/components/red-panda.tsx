@@ -54,16 +54,16 @@ const POSE_ALT: Record<PandaPose, string> = {
   tired: 'Pippin the red panda tired, asleep on books',
 };
 
-/** Native aspect (w/h) of each pose's artwork, for sizing the player host. */
+/** Native aspect (w/h) of each pose's Lottie composition (art + 6% margin). */
 const POSE_ASPECT: Record<PandaPose, number> = {
-  welcome: 464 / 478,
-  explorer: 300 / 224,
-  study: 474 / 476,
-  streak: 558 / 502,
-  celebration: 494 / 484,
-  lightbulb: 484 / 490,
-  encourage: 468 / 514,
-  tired: 566 / 460,
+  welcome: 520 / 535,
+  explorer: 336 / 251,
+  study: 531 / 533,
+  streak: 625 / 562,
+  celebration: 553 / 533,
+  lightbulb: 542 / 549,
+  encourage: 524 / 576,
+  tired: 634 / 515,
 };
 
 function useReducedMotion() {
@@ -104,6 +104,9 @@ function loadLottie(): Promise<LottiePlayer> {
   return lottiePromise;
 }
 
+/** Cache-bust key for the stable /pippin-lottie JSON URLs (bump on art/geometry changes). */
+const LOTTIE_VERSION = '3';
+
 export function RedPanda({
   pose = 'welcome',
   className = '',
@@ -143,7 +146,7 @@ export function RedPanda({
         // Fetch the JSON ourselves and hand over animationData: with `path`,
         // lottie-web prefixes asset URLs with the JSON's directory, which
         // breaks the absolute /pippin/... asset paths the JSONs declare.
-        const data = await fetch(lottiePath).then((response) => {
+        const data = await fetch(`${lottiePath}?v=${LOTTIE_VERSION}`).then((response) => {
           if (!response.ok) throw new Error(`lottie ${response.status}`);
           return response.json();
         });
