@@ -1,3 +1,4 @@
+import { readJsonCapped } from "../_shared/supabase.ts";
 import { corsHeaders } from "../_shared/cors.ts";
 
 /**
@@ -87,7 +88,15 @@ Deno.serve(async (request) => {
     return fail(origin, "Google sign-in is not configured.", 500);
   }
 
-  const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+  let body: Record<string, unknown> | null = null;
+  try {
+    body = await readJsonCapped(request, 65_536);
+  } catch (error) {
+    if (error instanceof Error && error.message === "Request is too large") {
+      return fail(origin, "That Google sign-in request is invalid or has expired.", 413);
+    }
+    body = null;
+  }
   const code = typeof body?.code === "string" ? body.code : "";
   const codeVerifier = typeof body?.codeVerifier === "string" ? body.codeVerifier : "";
   const nonce = typeof body?.nonce === "string" ? body.nonce : "";

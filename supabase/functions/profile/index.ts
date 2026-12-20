@@ -1,27 +1,22 @@
 import { jsonResponse, optionsResponse } from "../_shared/cors.ts";
-import { ensureProfile, errorResponse, hasRefilledEnergyToday, localDateString, profileFromRow, refillEnergyIfDue, requireAuth } from "../_shared/supabase.ts";
+import { ensureProfile, errorResponse, hasRefilledEnergyToday, jsonBody, profileFromRow, refillEnergyIfDue, requireAuth } from "../_shared/supabase.ts";
 
 async function withHeatmap(client: Parameters<typeof ensureProfile>[0], userId: string, profileRow: Record<string, unknown>) {
-  const since = new Date();
-  since.setUTCDate(since.getUTCDate() - 364);
   const timezone = String(profileRow.timezone ?? "UTC");
-  const [attemptsResult, refilledToday] = await Promise.all([
-    client.from("quiz_attempts")
-      .select("completed_at,duration_seconds")
-      .eq("user_id", userId)
-      .gte("completed_at", since.toISOString()),
+  const [heatmapResult, refilledToday] = await Promise.all([
+    // Aggregated in SQL (migration 015): one row per study day instead of
+    // every attempt in the last year.
+    client.rpc("study_heatmap"),
     hasRefilledEnergyToday(client, userId, timezone),
   ]);
-  if (attemptsResult.error) throw attemptsResult.error;
-  const values = new Map<string, number>();
-  for (const attempt of attemptsResult.data ?? []) {
-    const date = localDateString(new Date(String(attempt.completed_at)), timezone);
-    values.set(date, (values.get(date) ?? 0) + Math.max(1, Math.round(Number(attempt.duration_seconds ?? 0) / 60)));
-  }
+  if (heatmapResult.error) throw heatmapResult.error;
   return {
     ...profileFromRow(profileRow),
     energyRefillUsedToday: refilledToday,
-    studyHeatmap: [...values.entries()].map(([date, value]) => ({ date, value })),
+    studyHeatmap: ((heatmapResult.data ?? []) as Array<Record<string, unknown>>).map((row) => ({
+      date: String(row.day).slice(0, 10),
+      value: Number(row.minutes ?? 0),
+    })),
   };
 }
 
@@ -43,7 +38,7 @@ Deno.serve(async (request) => {
       return jsonResponse(await withHeatmap(client, user.id, await refillEnergyIfDue(client, user.id, profile)));
     }
     if (request.method !== "PATCH") return errorResponse(new Error("Method not allowed"), 405);
-    const body = await request.json().catch(() => ({})) as Record<string, unknown>;
+    const body = await jsonBody(request);
     const update: Record<string, unknown> = {};
 
     if (body.dailyGoalMinutes !== undefined) {

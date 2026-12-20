@@ -9,7 +9,7 @@
     "postbuild": "node scripts/noindex.mjs",
     "preview": "vite preview --host",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test:functions": "node --test supabase/functions/generate-quiz/quizValidation.test.ts supabase/functions/dashboard/dashboardData.test.ts",
+    "test:functions": "node --test supabase/functions/_shared/quizValidation.test.ts supabase/functions/dashboard/dashboardData.test.ts",
     "test:unit": "node --test src/lib/shuffle.test.ts src/lib/names.test.ts src/lib/reviews.test.ts src/lib/energy.test.ts src/lib/uploads.test.ts",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui"
@@ -65,6 +65,11 @@
     "sonner": "^2.0.7",
     "tailwind-merge": "^3.3.1",
     "vaul": "^1.1.2"
+  },
+  "overrides": {
+    "postcss-selector-parser": "^7.2.1",
+    "minimatch": "^11.0.19",
+    "glob": "^15.0.9"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",

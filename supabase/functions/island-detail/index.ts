@@ -1,11 +1,11 @@
 import { jsonResponse, optionsResponse } from "../_shared/cors.ts";
-import { ensureProfile, errorResponse, getIslandStats, islandFromRow, jsonBody, localDateString, requireAuth, zoneFromRow } from "../_shared/supabase.ts";
+import { ensureProfile, errorResponse, getIslandStats, islandFromRow, jsonBody, localDateString, requireAuth, sanitizeWords, zoneFromRow } from "../_shared/supabase.ts";
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return optionsResponse();
   try {
     const { client, user } = await requireAuth(request);
-    const body = await jsonBody(request);
+    const body = await jsonBody(request, 6_000_000);
     const islandId = String(body.islandId ?? "");
     if (!islandId) return errorResponse(new Error("islandId is required"));
     if (request.method === "PATCH") {
@@ -16,7 +16,7 @@ Deno.serve(async (request) => {
       }
       if (typeof body.textReviewed === "boolean") updates.text_reviewed = body.textReviewed;
       if (Array.isArray(body.extractedTextWords)) {
-        updates.extracted_text_words = body.extractedTextWords.slice(0, 50_000);
+        updates.extracted_text_words = sanitizeWords(body.extractedTextWords);
       }
       if (Object.keys(updates).length === 0) throw new Error("Nothing to update");
 

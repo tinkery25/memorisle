@@ -12,7 +12,7 @@ Deno.serve(async (request) => {
     const answers = Array.isArray(body.answers) ? body.answers : [];
     const rawTime = Number(body.timeSpentSeconds ?? 0);
     const timeSpentSeconds = Number.isFinite(rawTime)
-      ? Math.min(3600, Math.max(1, Math.floor(rawTime)))
+      ? Math.min(600, Math.max(1, Math.floor(rawTime)))
       : 0;
 
     if (!quizId || !zoneId || answers.length !== 10) {

@@ -65,6 +65,7 @@ The client also ships a PWA manifest and a Workbox service worker (`vite-plugin-
 - `supabase/migrations/012_energy_always_costs.sql` - redefines `submit_quiz_attempt` so every first attempt on a zone costs one energy (no perfect-score refund); reviews/repeat attempts stay free.
 - `supabase/migrations/013_fix_auth_trigger_email_reuse.sql` - redefines `handle_new_memorisle_user` to delete an orphaned `public.users` row (left by a dashboard-deleted Auth user) before creating the new user/profile, so the same email can sign up again without hitting `users_email_key`.
 - `supabase/migrations/014_append_only_quiz_saves.sql` - `save_generated_quiz` no longer deletes existing quiz rows before inserting; each generation returns its own persisted id, concurrent quiz requests cannot invalidate each other, and `quiz_attempts` history is never cascaded away.
+- `supabase/migrations/015_security_hardening_followup.sql` - audit follow-ups: repeat/review attempts award no XP/gems and credit no study time (600s cap on credited seconds); `study_heatmap()` aggregates attempts in SQL; (zone, user, created_at) index on quizzes plus one-time retention cleanup; DB checks mirroring profile validation (goal range, extracted-text length, timezone trigger); trigger functions and TRUNCATE revoked from `authenticated`.
 - `supabase/functions/_shared/` — CORS, Gemini, auth (token claims), row mappers, quiz validation and pure learning aggregations (`learning.ts`).
 - `scripts/cleanup-orphaned-storage.mjs` — report/delete uploads whose Auth user was deleted outside the app.
 
@@ -113,8 +114,7 @@ AI functions:
 
 - `extract-pdf-text` - fallback for scanned PDFs: accepts a private `filePath`, downloads the PDF server-side, asks Gemini for clean study text and confidence. Digital PDFs are read in the browser with `pdfjs-dist` and never reach this function.
 - `ocr-handwritten` - accepts a private `filePath`, downloads the image, returns text plus per-word confidence.
-- `generate-zones` - generic AI helper; the product path is `island-generate-zones`.
-- `generate-quiz` - accepts `{ subject, zone_title, zone_content, mastery_level }` and returns exactly ten validated questions without the answer key. The app uses `zone-quiz`; this preview helper is still metered.
+- (The unused legacy `generate-zones` / `generate-quiz` preview endpoints were removed in the pre-launch audit; the product paths above are the only AI entry points. `consume_ai_quota` keeps its `quiz-legacy`/`zones-legacy` kinds reserved.)
 
 Gemini model defaults live in `supabase/functions/_shared/gemini.ts` and can be overridden with `GEMINI_MODEL` / `GEMINI_VISION_MODEL`. Defaults are `gemini-3.5-flash-lite` for text and `gemini-3.5-flash` for PDF/image input. `callGemini` joins every returned part: Gemini 3 splits long answers across several parts, and reading only the first part truncates JSON. It retries `429` and `503` once with backoff, so a transient rate limit does not lose the learner's upload.
 

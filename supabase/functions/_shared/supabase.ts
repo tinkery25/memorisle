@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient, type User } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient, type SupabaseClient, type User } from "https://esm.sh/@supabase/supabase-js@2.120.0";
 import { corsHeaders } from "./cors.ts";
 
 export type AuthContext = {
@@ -135,7 +135,12 @@ function publicMessage(message: string, status: number) {
 export function errorResponse(error: unknown, status = 400) {
   const message = errorMessage(error);
   const requestId = crypto.randomUUID();
-  console.error(JSON.stringify({ requestId, status, error: message }));
+  // Log the error code only: full DB messages can embed submitted values
+  // (emails, ids) via details/hint fields.
+  const code = error && typeof error === "object" && "code" in error
+    ? String((error as Record<string, unknown>).code).slice(0, 32)
+    : null;
+  console.error(JSON.stringify({ requestId, status, code }));
 
   const finalStatus = /limit reached/i.test(message) ? 429 : status;
   return new Response(
@@ -157,9 +162,65 @@ function errorMessage(error: unknown) {
   return "Request failed";
 }
 
-export async function jsonBody(request: Request) {
-  const body = await request.json().catch(() => ({}));
-  return body && typeof body === "object" ? body as Record<string, unknown> : {};
+/**
+ * Read a JSON body with a hard streamed byte cap. The Content-Length header
+ * alone is not a limit (chunked requests omit it), so count bytes as they
+ * arrive and abort past the cap instead of buffering unbounded input.
+ */
+export async function readJsonCapped(request: Request, maxBytes = 65_536): Promise<Record<string, unknown>> {
+  const reader = request.body?.getReader();
+  if (!reader) return {};
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw new Error("Request is too large");
+    }
+    chunks.push(value);
+  }
+  if (total === 0) return {};
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { merged.set(chunk, offset); offset += chunk.length; }
+  const parsed: unknown = JSON.parse(new TextDecoder().decode(merged));
+  return parsed && typeof parsed === "object" ? parsed as Record<string, unknown> : {};
+}
+
+export async function jsonBody(request: Request, maxBytes = 65_536) {
+  try {
+    return await readJsonCapped(request, maxBytes);
+  } catch (error) {
+    if (error instanceof Error && error.message === "Request is too large") throw error;
+    return {};
+  }
+}
+
+/** True only for `<userId>/<file...>` paths with no traversal segments. */
+export function isOwnStoragePath(userId: string, path: string): boolean {
+  const segments = path.split("/");
+  return segments[0] === userId
+    && segments.length >= 2
+    && segments.every((segment) => segment.length > 0 && segment !== "." && segment !== "..");
+}
+
+/** Validate OCR word entries before they are stored/rendered. */
+export function sanitizeWords(value: unknown): Array<{ word: string; confidence: number }> {
+  if (!Array.isArray(value)) return [];
+  const words: Array<{ word: string; confidence: number }> = [];
+  for (const entry of value.slice(0, 50_000)) {
+    if (!entry || typeof entry !== "object") continue;
+    const record = entry as Record<string, unknown>;
+    if (typeof record.word !== "string") continue;
+    const word = record.word.slice(0, 100);
+    if (!word) continue;
+    const confidence = Number(record.confidence ?? 0);
+    words.push({ word, confidence: Number.isFinite(confidence) ? Math.min(1, Math.max(0, confidence)) : 0 });
+  }
+  return words;
 }
 
 export async function ensureProfile(client: SupabaseClient, user: User) {
@@ -174,6 +235,14 @@ export async function ensureProfile(client: SupabaseClient, user: User) {
     .maybeSingle();
   if (readError) throw readError;
   if (existing) return existing;
+
+  // Self-heal only for a real, unbanned Auth user. A deleted account's token
+  // otherwise passes the local JWT check until expiry and would resurrect
+  // ghost public rows here.
+  const { data: authUser, error: authError } = await serviceClient().auth.admin.getUserById(user.id);
+  if (authError || !authUser.user || authUser.user.banned_until) {
+    throw new Error("Authentication is required");
+  }
 
   const { error: userError } = await client.from("users").upsert({
     id: user.id,
@@ -301,6 +370,18 @@ export function islandFromRow(row: Record<string, unknown>, stats?: { totalZones
     progressPercentage: totalZones ? Math.round((masteredZones / totalZones) * 100) : 0,
     createdAt: row.created_at,
     nextReviewDue: stats?.nextReviewDue ?? null,
+  };
+}
+
+/**
+ * List-view shape: identical metadata, but never the extracted text or OCR
+ * words (each up to megabytes). List endpoints must not ship note contents.
+ */
+export function islandSummaryFromRow(row: Record<string, unknown>, stats?: { totalZones?: number; masteredZones?: number; nextReviewDue?: string | null }) {
+  return {
+    ...islandFromRow(row, stats),
+    extractedText: null,
+    extractedTextWords: null,
   };
 }
 

@@ -1,7 +1,7 @@
 import { optionsResponse } from "../_shared/cors.ts";
 import { callGemini, jsonResponse } from "../_shared/gemini.ts";
 import { capText, contentLengthExceeds } from "../_shared/limits.ts";
-import { consumeAiQuota, errorResponse, jsonBody, requireAuth } from "../_shared/supabase.ts";
+import { consumeAiQuota, errorResponse, isOwnStoragePath, jsonBody, requireAuth } from "../_shared/supabase.ts";
 
 const MAX_BODY_BYTES = 9_000_000;
 const MAX_TEXT_CHARS = 200_000;
@@ -14,18 +14,20 @@ Deno.serve(async (request) => {
     }
 
     const { client, user } = await requireAuth(request);
-    const body = await jsonBody(request);
+    const body = await jsonBody(request, 10_000_000);
+
+    // Validate the storage path before spending AI quota on it.
+    const filePath = body.filePath ? String(body.filePath) : null;
+    if (filePath && !isOwnStoragePath(user.id, filePath)) {
+      return errorResponse(new Error("fileUrl is invalid"));
+    }
+
     await consumeAiQuota(client, "pdf", 20);
 
     let extractedText = "";
     let confidence = 0.98;
 
-    if (body.filePath) {
-      const filePath = String(body.filePath);
-      if (!filePath.startsWith(`${user.id}/`)) {
-        return errorResponse(new Error("fileUrl is invalid"));
-      }
-
+    if (filePath) {
       const { data, error } = await client.storage.from("documents").download(filePath);
       if (error) throw error;
       const bytes = new Uint8Array(await data.arrayBuffer());

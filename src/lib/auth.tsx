@@ -9,14 +9,14 @@ type AuthContextValue = {
   session: Session | null;
   user: User | null;
   /** Sends a 6-digit sign-in / sign-up code. New emails create the account. */
-  sendEmailCode: (email: string) => Promise<void>;
-  verifyEmailCode: (email: string, token: string) => Promise<void>;
+  sendEmailCode: (email: string, captchaToken?: string) => Promise<void>;
+  verifyEmailCode: (email: string, token: string, captchaToken?: string) => Promise<void>;
   /**
    * Creates the session from a Google ID token issued for this app's own
    * origin (see src/lib/google-oauth.ts). `nonce` is the raw value the browser
    * generated; Supabase hashes it and checks it against the token.
    */
-  signInWithGoogleIdToken: (credential: string, nonce: string) => Promise<void>;
+  signInWithGoogleIdToken: (credential: string, nonce: string, captchaToken?: string) => Promise<void>;
   signOut: () => Promise<void>;
   /** Deletes the signed-in user and all of their data. */
   deleteAccount: () => Promise<void>;
@@ -73,27 +73,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loading,
     session,
     user: session?.user ?? null,
-    sendEmailCode: async (email) => {
+    sendEmailCode: async (email, captchaToken) => {
       if (!supabase) return;
       // One door for both cases: unknown emails become accounts, known emails
       // get signed straight back in. GoTrue hides whether the email existed.
       const { error } = await supabase.auth.signInWithOtp({
         email,
-        options: { shouldCreateUser: true },
+        options: { shouldCreateUser: true, captchaToken },
       });
       if (error) throw error;
     },
-    verifyEmailCode: async (email, token) => {
+    verifyEmailCode: async (email, token, captchaToken) => {
       if (!supabase) return;
-      const { error } = await supabase.auth.verifyOtp({ email, token, type: 'email' });
+      const { error } = await supabase.auth.verifyOtp({ email, token, type: 'email', options: { captchaToken } });
       if (error) throw error;
     },
-    signInWithGoogleIdToken: async (credential, nonce) => {
+    signInWithGoogleIdToken: async (credential, nonce, captchaToken) => {
       if (!supabase) return;
       const { error } = await supabase.auth.signInWithIdToken({
         provider: 'google',
         token: credential,
         nonce,
+        options: { captchaToken },
       });
       if (error) throw error;
     },

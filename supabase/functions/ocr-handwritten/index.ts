@@ -1,7 +1,7 @@
 import { optionsResponse } from "../_shared/cors.ts";
 import { callGemini, jsonResponse } from "../_shared/gemini.ts";
 import { contentLengthExceeds } from "../_shared/limits.ts";
-import { consumeAiQuota, errorResponse, jsonBody, requireAuth } from "../_shared/supabase.ts";
+import { consumeAiQuota, errorResponse, isOwnStoragePath, jsonBody, requireAuth } from "../_shared/supabase.ts";
 
 const MAX_BODY_BYTES = 9_000_000;
 const MAX_IMAGE_BASE64 = 8_000_000;
@@ -15,12 +15,12 @@ Deno.serve(async (request) => {
     }
 
     const { client, user } = await requireAuth(request);
-    const body = await jsonBody(request);
+    const body = await jsonBody(request, 10_000_000);
     let imageBase64 = typeof body.imageBase64 === "string" ? body.imageBase64 : "";
 
     if (!imageBase64 && body.filePath) {
       const filePath = String(body.filePath);
-      if (!filePath.startsWith(`${user.id}/`)) {
+      if (!isOwnStoragePath(user.id, filePath)) {
         return errorResponse(new Error("fileUrl is invalid"));
       }
       const { data, error } = await client.storage.from("documents").download(filePath);

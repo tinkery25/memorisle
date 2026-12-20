@@ -38,13 +38,13 @@ The island path and review scheduling are transparent local heuristics. They are
 | `VITE_SUPABASE_ANON_KEY` | Yes | `C:\Users\Tribal Chief\Documents\Memorisle\.env.local` | Public browser key; RLS still applies | Same page → anon / publishable key |
 | `VITE_GOOGLE_CLIENT_ID` | For Google sign-in | `.env.local`, plus Cloudflare Workers Builds variables for `memorisle` and `memorisle-dev` | Public Google OAuth **Web client ID**; the login page starts the Google authorization-code flow on your own origin with it | Google Cloud → Credentials → OAuth 2.0 Client IDs → Web client |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | For Google sign-in | Supabase Edge Function secrets (never `VITE_*`) | Used by the `google-signin` function to exchange the Google code for an ID token | Same Google OAuth client |
-| `GEMINI_API_KEY` | Yes for AI | Local: `C:\Users\Tribal Chief\Documents\Memorisle\supabase\functions\.env` — Deployed: `npx supabase secrets set GEMINI_API_KEY=...` | PDF/image extraction, zone generation, quiz generation | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
-| `GEMINI_MODEL` | Optional | `supabase/functions/.env` (or Supabase secret) | Override the text model | Defaults to `gemini-3.5-flash-lite` |
-| `GEMINI_VISION_MODEL` | Optional | `supabase/functions/.env` (or Supabase secret) | Override the PDF/image model | Defaults to `gemini-3.5-flash` |
+| `GEMINI_API_KEY` | Yes for AI | Local: `C:\Users\Tribal Chief\Documents\Memorisle\supabase\.env` — Deployed: `npx supabase secrets set GEMINI_API_KEY=...` | PDF/image extraction, zone generation, quiz generation | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) |
+| `GEMINI_MODEL` | Optional | `supabase/.env` (or Supabase secret) | Override the text model | Defaults to `gemini-3.5-flash-lite` |
+| `GEMINI_VISION_MODEL` | Optional | `supabase/.env` (or Supabase secret) | Override the PDF/image model | Defaults to `gemini-3.5-flash` |
 | `SUPABASE_URL` | Auto | Injected by the Edge runtime | Used inside functions to create a client | No action |
 | `SUPABASE_ANON_KEY` | Auto | Injected by the Edge runtime | Used inside functions to verify the caller | No action |
 | `SUPABASE_SERVICE_ROLE_KEY` | Auto for two functions | Injected by the Edge runtime | Used only by `zone-quiz` (persist a generated quiz) and `delete-account` (remove Storage objects); never expose it to the browser | No action |
-| `APP_ORIGIN` | Recommended | `supabase/functions/.env` or a Supabase secret | Exact browser origin allowed by the functions' CORS responses. Defaults to `http://localhost:5173` | Your deployed site origin |
+| `APP_ORIGIN` | Recommended | `supabase/.env` or a Supabase secret | Exact browser origin allowed by the functions' CORS responses. Defaults to `http://localhost:5173` | Your deployed site origin |
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | No | Not wired | Future billing only | Stripe Dashboard |
 | Google OAuth client ID/secret | For Google sign-in | Supabase Dashboard → Authentication → Providers, plus Edge Function secrets `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | The provider lets Supabase trust the ID token; the function secrets exchange the code | Google Cloud Console |
 | SMTP credentials | Only for emailed links/codes | Supabase Dashboard → Authentication → Emails → SMTP | Delivers confirmation and sign-in-code emails to real users | Your email provider — **not** Office 365 SMTP, see [SMTP](#smtp-and-office-365) |
@@ -53,7 +53,7 @@ The island path and review scheduling are transparent local heuristics. They are
 
 - Only `VITE_*` variables may go in `.env.local`; Vite inlines them into the browser bundle.
 - Never put `GEMINI_API_KEY`, service-role keys or Stripe secrets in `.env.local` or any `VITE_*` name.
-- `.env.local` and `supabase/functions/.env` are git-ignored.
+- `.env.local` and `supabase/.env` are git-ignored.
 
 **CLI-only credentials** (never shipped to the app): `SUPABASE_ACCESS_TOKEN` if you authenticate the CLI with a token instead of `npx supabase login`, and `CLOUDFLARE_API_TOKEN` only if you deploy from CI.
 
@@ -222,7 +222,7 @@ npx supabase@latest start
 npx supabase@latest db reset
 
 # 3. Serve the Edge Functions with the local Gemini secret
-npx supabase@latest functions serve --env-file supabase/functions/.env
+npx supabase@latest functions serve --env-file supabase/.env
 ```
 
 `supabase start` prints the local `API URL` and `anon key`. Put them in `.env.local`:
@@ -350,7 +350,7 @@ Memorisle/
 | Code says invalid or expired | Codes live for 1 hour and are single-use. Press **Resend code**; only the newest code works. |
 | Magic link fallback opens `127.0.0.1:3000` | Set the Supabase **Site URL** and redirect URLs to `http://localhost:5173` |
 | `401 Authentication is required` from a function | You are signed out, or the function was deployed with JWT verification while the request had no session |
-| `GEMINI_API_KEY is not configured` | Add it to `supabase/functions/.env` (local) or `supabase secrets set` (deployed) |
+| `GEMINI_API_KEY is not configured` | Add it to `supabase/.env` (local) or `supabase secrets set` (deployed) |
 | Gemini `404 model not found` / "no longer available to new users" | Google retired that model for your API key. The app defaults to `gemini-3.5-flash-lite` (text) and `gemini-3.5-flash` (vision); set `GEMINI_MODEL` / `GEMINI_VISION_MODEL` to a model your key lists |
 | `Function failed to start (BOOT_ERROR)` | A shared file under `supabase/functions/_shared/` has a syntax or import error. Run `npx supabase functions deploy` again after fixing it; every function that imports the file fails together |
 | `Gemini stopped early (MAX_TOKENS)` | The model hit its output ceiling. Split very large documents into smaller islands or switch to a model with a larger output limit |

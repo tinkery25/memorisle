@@ -3,6 +3,7 @@ import { AlertCircle, ArrowLeft, ArrowRight, Compass, KeyRound, LockKeyhole, Spa
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BrandMark } from '@/components/brand';
+import { CaptchaWidget, captchaEnabled } from '@/components/captcha-widget';
 import { ForgeActionButton, useForgePhase, type ForgePhase } from '@/components/forge-action-button';
 import { IslandScene } from '@/components/island-art';
 import { RedPanda } from '@/components/red-panda';
@@ -51,6 +52,9 @@ function validateEmail(value: string) {
 
 function describeSendError(error: unknown) {
   const text = rawMessage(error).toLowerCase();
+  if (text.includes('captcha')) {
+    return 'Please complete the check below, then try again.';
+  }
   if (text.includes('rate limit') || text.includes('too many') || text.includes('only request this after')) {
     return 'A code was requested moments ago. Wait a minute, then try again.';
   }
@@ -78,6 +82,9 @@ function describeSendError(error: unknown) {
 
 function describeVerifyError(error: unknown) {
   const text = rawMessage(error).toLowerCase();
+  if (text.includes('captcha')) {
+    return 'Please complete the check below, then try again.';
+  }
   if (text.includes('expired')) return 'That code has expired. Request a new one.';
   if (text.includes('rate limit') || text.includes('too many')) {
     return 'Too many attempts. Wait a moment, then try again.';
@@ -265,6 +272,32 @@ export default function LoginPage() {
   const [shakeTick, setShakeTick] = useState(0);
   const [finishingGoogle, setFinishingGoogle] = useState(false);
   const [googlePhase, setGooglePhase] = useState<ForgePhase>('idle');
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaReset, setCaptchaReset] = useState(0);
+  const captchaTokenRef = useRef<string | null>(null);
+  const captchaWaiterRef = useRef<((token: string) => void) | null>(null);
+  const handleCaptchaToken = useCallback((token: string | null) => {
+    captchaTokenRef.current = token;
+    setCaptchaToken(token);
+    if (token && captchaWaiterRef.current) {
+      const resolve = captchaWaiterRef.current;
+      captchaWaiterRef.current = null;
+      resolve(token);
+    }
+  }, []);
+  const resetCaptcha = useCallback(() => {
+    captchaTokenRef.current = null;
+    setCaptchaToken(null);
+    setCaptchaReset((value) => value + 1);
+  }, []);
+  /** When CAPTCHA is enabled the Google return leg waits for the check. */
+  const awaitCaptchaToken = useCallback(async () => {
+    if (!captchaEnabled) return undefined;
+    if (captchaTokenRef.current) return captchaTokenRef.current;
+    return new Promise<string>((resolve) => {
+      captchaWaiterRef.current = resolve;
+    });
+  }, []);
   const sendForge = useForgePhase(900);
   const googleCallbackSeen = useRef(false);
   const codeInputRef = useRef<HTMLInputElement>(null);
@@ -336,7 +369,9 @@ export default function LoginPage() {
     void (async () => {
       try {
         const idToken = await exchangeGoogleCode(callback.code, callback.pending);
-        await signInWithGoogleIdToken(idToken, googleNonce(callback.pending));
+        const captcha = await awaitCaptchaToken();
+        await signInWithGoogleIdToken(idToken, googleNonce(callback.pending), captcha);
+        resetCaptcha();
         await finishEntry(startedAt, setGooglePhase);
       } catch (cause) {
         console.error('Memorisle Google sign-in failed:', rawMessage(cause));
@@ -345,7 +380,7 @@ export default function LoginPage() {
         setError(describeGoogleError(cause));
       }
     })();
-  }, [dismissIntro, finishEntry, signInWithGoogleIdToken]);
+  }, [dismissIntro, finishEntry, signInWithGoogleIdToken, awaitCaptchaToken, resetCaptcha]);
 
   // Back/forward cache: going to Google and pressing Back can restore this
   // page mid-click. Put the button back so the learner can try again.
@@ -398,13 +433,17 @@ export default function LoginPage() {
       setError(emailError);
       return;
     }
+    if (captchaEnabled && !captchaTokenRef.current) {
+      setError('Please complete the check below, then try again.');
+      return;
+    }
     setWorking('send');
     sendForge.begin();
     tapFeedback();
     clearFeedback();
     const startedAt = performance.now();
     try {
-      await sendEmailCode(value);
+      await sendEmailCode(value, captchaTokenRef.current ?? undefined);
       const reduced = reducedMotion();
       if (!reduced) {
         const remaining = TRAVEL_MS - (performance.now() - startedAt);
@@ -424,23 +463,29 @@ export default function LoginPage() {
       console.error('Memorisle sign-in code request failed:', rawMessage(cause));
       setError(describeSendError(cause));
     } finally {
+      resetCaptcha();
       setWorking(null);
     }
   };
 
   const resendCode = async () => {
     if (cooldown > 0 || busy) return;
+    if (captchaEnabled && !captchaTokenRef.current) {
+      setError('Please complete the check below, then try again.');
+      return;
+    }
     setWorking('send');
     tapFeedback();
     clearFeedback();
     try {
-      await sendEmailCode(email);
+      await sendEmailCode(email, captchaTokenRef.current ?? undefined);
       setCode('');
       setCooldown(COOLDOWN_SECONDS);
       setNotice('A new code is on its way.');
     } catch (cause) {
       setError(describeSendError(cause));
     } finally {
+      resetCaptcha();
       setWorking(null);
     }
   };
@@ -452,13 +497,17 @@ export default function LoginPage() {
       setError('Enter the 6-digit code from your email.');
       return;
     }
+    if (captchaEnabled && !captchaTokenRef.current) {
+      setError('Please complete the check below, then try again.');
+      return;
+    }
     setWorking('verify');
     setPhase('working');
     const startedAt = performance.now();
     tapFeedback();
     clearFeedback();
     try {
-      await verifyEmailCode(email, token);
+      await verifyEmailCode(email, token, captchaTokenRef.current ?? undefined);
       setNotice('You’re in. Opening your map…');
       await finishEntry(startedAt, setPhase);
     } catch (cause) {
@@ -467,6 +516,7 @@ export default function LoginPage() {
       setCode('');
       setShakeTick((value) => value + 1);
     } finally {
+      resetCaptcha();
       setWorking(null);
     }
   };
@@ -608,6 +658,11 @@ export default function LoginPage() {
                           placeholder="you@example.com"
                           className="mb-3 w-full rounded-2xl border-2 border-border bg-background px-4 py-3.5 text-base outline-none transition-colors placeholder:text-muted-foreground/45 focus:border-primary disabled:opacity-50"
                         />
+                        {captchaEnabled && (
+                          <div className="mb-3">
+                            <CaptchaWidget resetKey={captchaReset} onToken={handleCaptchaToken} />
+                          </div>
+                        )}
                         <ForgeActionButton
                           type="submit"
                           phase={sendForge.phase}
@@ -677,7 +732,7 @@ export default function LoginPage() {
                           6-digit code
                         </label>
                         <span className="inline-flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground/70">
-                          <KeyRound className="size-3" /> Expires in 1 hour
+                          <KeyRound className="size-3" /> Expires in 10 minutes
                         </span>
                       </div>
 
@@ -721,6 +776,12 @@ export default function LoginPage() {
                       <p id="code-hint" className="mt-2 text-xs text-muted-foreground">
                         Type or paste the six digits — we’ll check them automatically.
                       </p>
+
+                      {captchaEnabled && (
+                        <div className="mt-4">
+                          <CaptchaWidget resetKey={captchaReset} onToken={handleCaptchaToken} />
+                        </div>
+                      )}
 
                       <ForgeActionButton
                         phase={phase}

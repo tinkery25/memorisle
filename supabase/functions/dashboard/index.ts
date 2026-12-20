@@ -4,7 +4,7 @@ import {
   errorResponse,
   ensureProfile,
   hasRefilledEnergyToday,
-  islandFromRow,
+  islandSummaryFromRow,
   localDateString,
   profileFromRow,
   refillEnergyIfDue,
@@ -43,7 +43,7 @@ Deno.serve(async (request) => {
         client.from("study_days").select("day,source").eq("user_id", user.id).gte("day", weekDates[0]),
         client
           .from("islands")
-          .select("*")
+          .select("id,title,file_type,file_url,extracted_text_confidence,text_reviewed,total_zones,mastered_zones,progress_percentage,created_at")
           .eq("user_id", user.id)
           .order("created_at", { ascending: false }),
         client
@@ -85,7 +85,7 @@ Deno.serve(async (request) => {
     if (schedulesResult.error) throw schedulesResult.error;
 
     const statsByIsland = islandStatsMap(zoneRows, schedulesResult.data ?? []);
-    const islands = islandRows.map((row) => islandFromRow(row, statsByIsland.get(String(row.id))));
+    const islands = islandRows.map((row) => islandSummaryFromRow(row, statsByIsland.get(String(row.id))));
     const dueReviews = dueReviewRows(dueResult.data ?? [], zoneRows, islandRows);
 
     const profile = {

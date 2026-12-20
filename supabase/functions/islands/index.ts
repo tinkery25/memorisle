@@ -1,13 +1,13 @@
 import { jsonResponse, optionsResponse } from "../_shared/cors.ts";
 import { islandStatsMap } from "../_shared/learning.ts";
-import { errorResponse, islandFromRow, requireAuth } from "../_shared/supabase.ts";
+import { errorResponse, islandFromRow, islandSummaryFromRow, isOwnStoragePath, jsonBody, requireAuth, sanitizeWords } from "../_shared/supabase.ts";
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") return optionsResponse();
   try {
     const { client, user } = await requireAuth(request);
     if (request.method === "GET") {
-      const { data, error } = await client.from("islands").select("*").eq("user_id", user.id).order("created_at", { ascending: false });
+      const { data, error } = await client.from("islands").select("id,title,file_type,file_url,extracted_text_confidence,text_reviewed,total_zones,mastered_zones,progress_percentage,created_at").eq("user_id", user.id).order("created_at", { ascending: false });
       if (error) throw error;
       const rows = data ?? [];
       const islandIds = rows.map((row) => String(row.id));
@@ -21,11 +21,11 @@ Deno.serve(async (request) => {
         : { data: [], error: null };
       if (schedulesResult.error) throw schedulesResult.error;
       const stats = islandStatsMap(zonesResult.data ?? [], schedulesResult.data ?? []);
-      return jsonResponse(rows.map((row) => islandFromRow(row, stats.get(String(row.id)))));
+      return jsonResponse(rows.map((row) => islandSummaryFromRow(row, stats.get(String(row.id)))));
     }
     if (request.method !== "POST") return errorResponse(new Error("Method not allowed"), 405);
 
-    const body = await request.json().catch(() => ({})) as Record<string, unknown>;
+    const body = await jsonBody(request, 6_000_000);
     const title = typeof body.title === "string" ? body.title.trim().slice(0, 200) : "";
     if (!title) return errorResponse(new Error("title is required"));
     if (!["pdf", "image", "handwritten"].includes(String(body.fileType))) {
@@ -33,7 +33,7 @@ Deno.serve(async (request) => {
     }
 
     const fileUrl = typeof body.fileUrl === "string" && body.fileUrl ? body.fileUrl : null;
-    if (fileUrl && !new RegExp(`^${user.id}/[A-Za-z0-9._/-]+$`).test(fileUrl)) {
+    if (fileUrl && !isOwnStoragePath(user.id, fileUrl)) {
       return errorResponse(new Error("fileUrl is invalid"));
     }
 
@@ -41,7 +41,7 @@ Deno.serve(async (request) => {
       ? body.extractedText.slice(0, 2_000_000)
       : null;
     const extractedTextWords = Array.isArray(body.extractedTextWords)
-      ? body.extractedTextWords.slice(0, 50_000)
+      ? sanitizeWords(body.extractedTextWords)
       : null;
     const confidenceRaw = Number(body.extractedTextConfidence ?? 0);
     const confidence = Number.isFinite(confidenceRaw)
