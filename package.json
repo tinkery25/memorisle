@@ -10,7 +10,7 @@
     "preview": "vite preview --host",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:functions": "node --test supabase/functions/_shared/quizValidation.test.ts supabase/functions/dashboard/dashboardData.test.ts",
-    "test:unit": "node --test src/lib/shuffle.test.ts src/lib/names.test.ts src/lib/reviews.test.ts src/lib/energy.test.ts src/lib/uploads.test.ts",
+    "test:unit": "node --test src/lib/shuffle.test.ts src/lib/names.test.ts src/lib/reviews.test.ts src/lib/energy.test.ts src/lib/uploads.test.ts src/lib/explorer-engine.test.ts src/lib/motion.test.ts",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui"
   },

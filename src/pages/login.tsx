@@ -1,12 +1,16 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { AlertCircle, ArrowLeft, ArrowRight, Compass, KeyRound, LockKeyhole, Sparkles } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BrandMark } from '@/components/brand';
 import { CaptchaWidget, captchaEnabled } from '@/components/captcha-widget';
 import { ForgeActionButton, useForgePhase, type ForgePhase } from '@/components/forge-action-button';
 import { IslandScene } from '@/components/island-art';
 import { ExplorerTurn, RedPanda } from '@/components/red-panda';
+import { ExplorerCanvas, type ExplorerCanvasHandle } from '@/components/explorer';
+import { EXPLORER_CANVAS, EXPLORER_GAIT, explorerDistanceToFrame } from '@/lib/explorer-engine';
+import { SPRINGS, clamp01, cubicBezier, easeOutBack, lerp } from '@/lib/motion';
+import { useReducedMotion } from '@/lib/use-reduced-motion';
 import { applyAppMeta } from '@/public/meta';
 import { APP_SHELL_META } from '@/public/site';
 import { useAuth } from '@/lib/auth';
@@ -128,22 +132,128 @@ function GoogleMark({ className = '' }: { className?: string }) {
   );
 }
 
-/** The first-visit splash: the panda walks the route, then the card slides up. */
+const SPLASH_SPRITE_PX = 64;
+const SPLASH_TRAVEL_CSS = 150;
+const SPLASH_LIFT_CSS = -3;
+/** Cruise distance in the atlas's logical space; duration follows distance. */
+const SPLASH_TRAVEL_LOGICAL = SPLASH_TRAVEL_CSS * (EXPLORER_CANVAS.h / SPLASH_SPRITE_PX);
+const SPLASH_TRAVEL_S = SPLASH_TRAVEL_LOGICAL / EXPLORER_GAIT.speed;
+const SPLASH_HOLD_S = 0.4;
+const SPLASH_EXIT_S = 0.55;
+const splashExitEase = cubicBezier(0.76, 0, 0.24, 1);
+
+/**
+ * The first-visit splash. ONE requestAnimationFrame timeline drives every
+ * pixel: Pippin's constant-cadence cruise, the flowing route dashes, the logo
+ * and tag entrance, the 400 ms hold after arrival and the exit slide. The
+ * looping dashes finish exactly two cycles on arrival and stop before the
+ * slide can begin, so the exit never cuts a loop mid-cycle.
+ */
 function RouteIntro({ onDone }: { onDone: () => void }) {
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const logoRef = useRef<HTMLDivElement>(null);
+  const routeRef = useRef<SVGPathElement>(null);
+  const pandaLayerRef = useRef<HTMLDivElement>(null);
+  const pandaRunRef = useRef<HTMLDivElement>(null);
+  const tagRef = useRef<HTMLParagraphElement>(null);
+  const canvasRef = useRef<ExplorerCanvasHandle>(null);
+  const skipRef = useRef(false);
+
+  const skip = useCallback(() => {
+    skipRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' || event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        skipRef.current = true;
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  useEffect(() => {
+    const exitStart = SPLASH_TRAVEL_S + SPLASH_HOLD_S;
+    let raf = 0;
+    let last = performance.now();
+    let elapsed = 0;
+    let lastFrame = -1;
+    let finished = false;
+
+    const paint = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+      last = now;
+      elapsed += dt;
+      if (skipRef.current) {
+        skipRef.current = false;
+        elapsed = Math.max(elapsed, exitStart);
+      }
+
+      const travel = clamp01(elapsed / SPLASH_TRAVEL_S);
+      const distance = SPLASH_TRAVEL_LOGICAL * travel;
+      const frame = explorerDistanceToFrame('right', distance);
+      if (frame !== lastFrame) {
+        lastFrame = frame;
+        canvasRef.current?.paintDistance('right', distance);
+      }
+      if (pandaRunRef.current) {
+        pandaRunRef.current.style.transform = `translate3d(${(SPLASH_TRAVEL_CSS * travel).toFixed(2)}px, ${(SPLASH_LIFT_CSS * travel).toFixed(2)}px, 0)`;
+      }
+      if (routeRef.current) {
+        // Two whole dash cycles while Pippin is in motion; zero offset and
+        // no further updates once he arrives.
+        routeRef.current.style.strokeDashoffset = travel < 1 ? (-22 * ((travel * 2) % 1)).toFixed(2) : '0';
+      }
+      if (logoRef.current) {
+        const logo = easeOutBack(clamp01(elapsed / 0.55));
+        logoRef.current.style.opacity = clamp01(elapsed / 0.22).toFixed(3);
+        logoRef.current.style.transform = `translate3d(0, ${lerp(14, 0, logo).toFixed(2)}px, 0) scale(${lerp(0.9, 1, logo).toFixed(3)})`;
+      }
+      if (pandaLayerRef.current) {
+        pandaLayerRef.current.style.opacity = clamp01(elapsed / 0.3).toFixed(3);
+      }
+      if (tagRef.current) {
+        const tag = clamp01((elapsed - 0.55) / 0.45);
+        const eased = easeOutBack(tag);
+        tagRef.current.style.opacity = tag.toFixed(3);
+        tagRef.current.style.transform = `translate3d(0, ${lerp(8, 0, eased).toFixed(2)}px, 0) scale(${lerp(0.96, 1, eased).toFixed(3)})`;
+      }
+
+      const exit = clamp01((elapsed - exitStart) / SPLASH_EXIT_S);
+      if (overlayRef.current) {
+        overlayRef.current.style.transform = `translate3d(0, ${(-100 * splashExitEase(exit)).toFixed(3)}%, 0)`;
+      }
+      if (exit >= 1) {
+        if (!finished) {
+          finished = true;
+          onDoneRef.current();
+        }
+        return;
+      }
+      raf = requestAnimationFrame(paint);
+    };
+
+    paint(last);
+    raf = requestAnimationFrame(paint);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
   return (
-    <motion.div
-      key="auth-intro"
+    <div
+      ref={overlayRef}
       data-testid="auth-intro"
       role="status"
       aria-label="Opening Memorisle"
-      onClick={onDone}
-      className="fixed inset-0 z-[70] flex cursor-pointer flex-col items-center justify-center overflow-hidden bg-background"
-      exit={{ y: '-100%' }}
-      transition={{ duration: 0.55, ease: [0.76, 0, 0.24, 1] }}
+      onClick={skip}
+      className="fixed inset-0 z-[70] flex cursor-pointer flex-col items-center justify-center overflow-hidden bg-background will-change-transform"
     >
       <div className="atlas-grid atlas-fade pointer-events-none absolute inset-0 opacity-50" aria-hidden />
       <div className="relative flex flex-col items-center px-6">
-        <div className="auth-intro-logo flex items-center gap-3">
+        <div ref={logoRef} className="flex items-center gap-3" style={{ opacity: 0 }}>
           <img
             src="/logo-mark.png"
             alt=""
@@ -155,6 +265,7 @@ function RouteIntro({ onDone }: { onDone: () => void }) {
         <div className="relative mt-5 h-[92px] w-[300px]">
           <svg viewBox="0 0 300 92" className="absolute inset-0 h-full w-full" fill="none" aria-hidden>
             <path
+              ref={routeRef}
               className="auth-intro-route"
               d="M18 66 C 72 12 132 86 190 44 C 220 22 250 34 284 50"
               stroke="#B85E3B"
@@ -165,15 +276,21 @@ function RouteIntro({ onDone }: { onDone: () => void }) {
             <circle cx="18" cy="66" r="5" fill="#B85E3B" opacity=".75" />
             <circle cx="284" cy="50" r="5" fill="#5C7A5E" />
           </svg>
-          <div className="auth-intro-panda absolute left-0 top-0">
-            <RedPanda pose="explorer" className="h-[64px] w-auto drop-shadow-[0_8px_10px_rgba(34,47,42,.18)]" />
+          <div ref={pandaLayerRef} className="absolute left-0 top-0" style={{ opacity: 0 }}>
+            <div ref={pandaRunRef} className="will-change-transform">
+              <ExplorerCanvas
+                ref={canvasRef}
+                segments={['right']}
+                className="h-[64px] w-auto drop-shadow-[0_8px_10px_rgba(34,47,42,.18)]"
+              />
+            </div>
           </div>
         </div>
-        <p className="auth-intro-tag mt-3 font-mono text-[9px] uppercase tracking-[0.2em] text-muted-foreground">
+        <p ref={tagRef} className="mt-3 font-mono text-[9px] uppercase tracking-[0.2em] text-muted-foreground" style={{ opacity: 0 }}>
           A field guide for your notes
         </p>
       </div>
-    </motion.div>
+    </div>
   );
 }
 
@@ -229,16 +346,13 @@ function AuthPoster() {
               Organic chemistry · 2 of 5
             </p>
           </div>
-          <div className="absolute left-[41%] top-[34%] w-[120px]">
-            <div
-              className="panda-glide"
-              style={{ '--glide-duration': '2.4s' } as CSSProperties}
-            >
-              <ExplorerTurn
-                turnCycle="4.8s"
-                className="h-[92px] w-auto drop-shadow-[0_10px_12px_rgba(34,47,42,.16)]"
-              />
-            </div>
+          <div className="absolute left-[44%] top-[34%] -translate-x-1/2">
+            <ExplorerTurn
+              turnCycle="4.8s"
+              travelCss={160}
+              liftLogical={8}
+              className="h-[92px] w-auto drop-shadow-[0_10px_12px_rgba(34,47,42,.16)]"
+            />
           </div>
           <div className="wiggle-soft absolute left-1 top-3 rounded-[10px] border border-border bg-background px-2.5 py-1.5 font-mono text-[8px] uppercase tracking-[0.12em] text-primary shadow-sm">
             Active recall
@@ -264,6 +378,7 @@ function AuthPoster() {
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const prefersReducedMotion = useReducedMotion();
   const { enabled, loading, session, sendEmailCode, verifyEmailCode, signInWithGoogleIdToken } = useAuth();
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState('');
@@ -326,18 +441,10 @@ export default function LoginPage() {
     setShowIntro(false);
   }, []);
 
+  // If the preference flips while the splash is up, drop straight to the form.
   useEffect(() => {
-    if (!showIntro) return undefined;
-    const timer = window.setTimeout(dismissIntro, 2900);
-    const skip = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' || event.key === 'Enter' || event.key === ' ') dismissIntro();
-    };
-    window.addEventListener('keydown', skip);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('keydown', skip);
-    };
-  }, [showIntro, dismissIntro]);
+    if (prefersReducedMotion && showIntro) dismissIntro();
+  }, [prefersReducedMotion, showIntro, dismissIntro]);
 
   const finishEntry = useCallback(async (startedAt: number, setStage: (stage: ForgePhase) => void) => {
     const reduced = reducedMotion();
@@ -582,27 +689,49 @@ export default function LoginPage() {
 
         <div className="flex items-center justify-center px-5 py-12 sm:px-8 lg:px-10">
           <div className="relative w-full max-w-[460px]">
-            {/* The panda host peeks over the card on larger screens. */}
+            {/* The panda host peeks over the card. Both Lotties stay mounted
+                and cross-fade; the hidden one pauses rather than rebuilding. */}
             <div className="pointer-events-none absolute -top-[86px] right-8 hidden select-none sm:block" aria-hidden>
-              <div className="float-soft">
-                <RedPanda
-                  pose={step === 'code' ? 'study' : 'welcome'}
-                  className="h-[96px] w-auto drop-shadow-[0_10px_12px_rgba(34,47,42,.18)]"
-                />
+              <div className="float-soft relative h-[96px] w-[96px]">
+                <motion.div
+                  className="absolute inset-0 flex items-end justify-center"
+                  animate={{ opacity: step === 'email' ? 1 : 0, scale: step === 'email' ? 1 : 0.94 }}
+                  transition={prefersReducedMotion ? { duration: 0 } : SPRINGS.snappy}
+                >
+                  <RedPanda
+                    pose="welcome"
+                    active={step === 'email'}
+                    className="h-[96px] w-auto drop-shadow-[0_10px_12px_rgba(34,47,42,.18)]"
+                  />
+                </motion.div>
+                <motion.div
+                  className="absolute inset-0 flex items-end justify-center"
+                  animate={{ opacity: step === 'code' ? 1 : 0, scale: step === 'code' ? 1 : 0.94 }}
+                  transition={prefersReducedMotion ? { duration: 0 } : SPRINGS.snappy}
+                >
+                  <RedPanda
+                    pose="study"
+                    active={step === 'code'}
+                    className="h-[96px] w-auto drop-shadow-[0_10px_12px_rgba(34,47,42,.18)]"
+                  />
+                </motion.div>
               </div>
             </div>
 
             <div className="relative rounded-[30px] border-2 border-border bg-card p-6 shadow-[0_8px_0_hsl(var(--border)/.75),0_34px_70px_-44px_rgba(34,47,42,.55)] sm:p-9">
               <BrandMark size="md" className="mb-8 lg:hidden" />
 
-              <AnimatePresence mode="wait" initial={false}>
+              <div className="grid">
+              <AnimatePresence initial={false} mode="sync">
                 {step === 'email' ? (
                   <motion.div
                     key="email"
-                    initial={{ opacity: 0, x: 16 }}
+                    data-login-panel="email"
+                    className="col-start-1 row-start-1"
+                    initial={prefersReducedMotion ? false : { opacity: 0, x: 16 }}
                     animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -16 }}
-                    transition={{ duration: 0.22, ease: 'easeOut' }}
+                    exit={prefersReducedMotion ? undefined : { opacity: 0, x: -16 }}
+                    transition={prefersReducedMotion ? { duration: 0 } : SPRINGS.snappy}
                   >
                     <p className="field-label text-accent">Step 1 of 2 · Email</p>
                     <h1 className="mt-3 font-display text-[clamp(2.4rem,5vw,3.15rem)] leading-[.94] tracking-[-0.045em]">
@@ -700,10 +829,12 @@ export default function LoginPage() {
                 ) : (
                   <motion.div
                     key="code"
-                    initial={{ opacity: 0, x: 16 }}
+                    data-login-panel="code"
+                    className="col-start-1 row-start-1"
+                    initial={prefersReducedMotion ? false : { opacity: 0, x: 16 }}
                     animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -16 }}
-                    transition={{ duration: 0.22, ease: 'easeOut' }}
+                    exit={prefersReducedMotion ? undefined : { opacity: 0, x: -16 }}
+                    transition={prefersReducedMotion ? { duration: 0 } : SPRINGS.snappy}
                   >
                     <button
                       type="button"
@@ -825,6 +956,7 @@ export default function LoginPage() {
                   </motion.div>
                 )}
               </AnimatePresence>
+              </div>
 
               {!enabled && (
                 <p role="alert" className="mt-5 rounded-xl border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs leading-relaxed text-destructive">
@@ -860,7 +992,7 @@ export default function LoginPage() {
         </div>
       </div>
 
-      <AnimatePresence>{showIntro && <RouteIntro key="intro" onDone={dismissIntro} />}</AnimatePresence>
+      {showIntro && !prefersReducedMotion && <RouteIntro onDone={dismissIntro} />}
     </div>
   );
 }

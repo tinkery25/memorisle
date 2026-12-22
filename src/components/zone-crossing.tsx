@@ -1,14 +1,30 @@
-import { useEffect, useState } from 'react';
-import { useReducedMotion } from 'framer-motion';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Check, Flag } from 'lucide-react';
 import { Confetti } from '@/components/celebration';
 import { RedPanda } from '@/components/red-panda';
+import { ExplorerJourney } from '@/components/explorer';
+import { EXPLORER_ASPECT } from '@/lib/explorer-engine';
+import { SPRINGS } from '@/lib/motion';
 
 const pad = (value: number) => String(value).padStart(2, '0');
 
+/** Explorer canvas size while crossing the trail (h-14 = 56px tall). */
+const SPRITE_PX = 56;
+const START_X = 72; // root anchor (canvas centre) at the start of the crossing
+const END_INSET = 28; // root anchor lands on the destination marker (right-7)
+const CANVAS_LEFT = START_X - (SPRITE_PX * EXPLORER_ASPECT) / 2;
+const CANVAS_TOP = 31; // puts the galloping feet on the dashed trail (y ≈ 82)
+const CELEBRATION_SRC = '/pippin/celebration.webp';
+
+type CrossingPhase = 'ready' | 'walking' | 'landed';
+
 /**
- * The moment a zone is crossed. The panda walks the short trail to the stop
- * that just opened; when every stop is mastered it stops walking and dances.
+ * The moment a zone is crossed. The panda gallops the trail at the atlas's
+ * fixed cruise cadence (10 fps) — travel time follows distance, never a
+ * clamped duration — then springs into the celebration still inside the same
+ * track. No CSS cross-fade pair and no mounted celebration Lottie: the arrival
+ * is one Framer spring settle, and the journey canvas unmounts when it lands.
  */
 export function ZoneCrossing({
   completedNumber,
@@ -23,23 +39,47 @@ export function ZoneCrossing({
   allMastered: boolean;
 }) {
   const reducedMotion = useReducedMotion();
-  const [phase, setPhase] = useState<'ready' | 'walking' | 'landed'>(
-    allMastered || reducedMotion ? 'landed' : 'ready',
-  );
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [trackW, setTrackW] = useState(0);
+  const [runKey, setRunKey] = useState(0);
+  const [phase, setPhase] = useState<CrossingPhase>(allMastered || reducedMotion ? 'landed' : 'ready');
+  const [settled, setSettled] = useState(allMastered || reducedMotion);
 
+  // Reset whenever a new crossing starts (or mastery/reduced motion changes).
   useEffect(() => {
-    if (allMastered || reducedMotion) {
-      setPhase('landed');
-      return undefined;
-    }
-    setPhase('ready');
-    const start = window.setTimeout(() => setPhase('walking'), 180);
-    const land = window.setTimeout(() => setPhase('landed'), 3450);
-    return () => {
-      window.clearTimeout(start);
-      window.clearTimeout(land);
-    };
+    setRunKey((key) => key + 1);
+    setPhase(allMastered || reducedMotion ? 'landed' : 'ready');
+    setSettled(allMastered || reducedMotion);
   }, [allMastered, reducedMotion, completedNumber]);
+
+  // Measure the trail width so travel distance (and therefore duration) follows the rendered card.
+  useEffect(() => {
+    const track = trackRef.current;
+    if (!track) return undefined;
+    const measure = () => setTrackW(Math.round(track.getBoundingClientRect().width));
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(track);
+    return () => observer.disconnect();
+  }, [allMastered]);
+
+  const travelDistance = Math.max(80, trackW - START_X - END_INSET);
+
+  // Let the result card register, then set off.
+  useEffect(() => {
+    if (allMastered || reducedMotion) return undefined;
+    if (phase !== 'ready' || trackW <= 0) return undefined;
+    const start = window.setTimeout(() => setPhase('walking'), 180);
+    return () => window.clearTimeout(start);
+  }, [allMastered, reducedMotion, phase, trackW, runKey]);
+
+  const handleArrived = useCallback(() => {
+    setPhase((current) => (current === 'walking' ? 'landed' : current));
+  }, []);
 
   if (allMastered) {
     return (
@@ -67,7 +107,10 @@ export function ZoneCrossing({
   }
 
   const destinationNumber = completedNumber + 1;
-  const landed = phase === 'landed';
+  const arrived = phase === 'landed';
+  const showJourney = !reducedMotion && (phase === 'walking' || (arrived && !settled)) && trackW > 0;
+  const showCelebration = reducedMotion || phase !== 'ready';
+  const destCenter = START_X + travelDistance;
 
   return (
     <section
@@ -82,7 +125,7 @@ export function ZoneCrossing({
         </span>
       </div>
 
-      <div className="relative mt-4 h-[88px]" aria-hidden>
+      <div ref={trackRef} className="relative mt-4 h-[88px]" aria-hidden>
         <div className="absolute inset-x-7 bottom-3 border-t-2 border-dashed border-border" />
         <span className="absolute bottom-3 left-7 grid size-7 -translate-x-1/2 translate-y-1/2 place-items-center rounded-full border-2 border-primary bg-card text-primary">
           <Check className="size-3.5" strokeWidth={3} />
@@ -93,19 +136,62 @@ export function ZoneCrossing({
         >
           <Flag className="size-3.5" />
         </span>
-        <div
-          data-testid="red-panda-walker"
-          className={`absolute bottom-1.5 z-10 transition-[left] ease-in-out ${
-            phase === 'ready' ? 'duration-0' : 'duration-[3200ms]'
-          }`}
-          style={{ left: phase === 'ready' ? 'calc(1.75rem - 1.5rem)' : 'calc(100% - 5.5rem)' }}
-        >
-          <RedPanda
-            pose={landed ? 'celebration' : 'explorer'}
-            className="h-14 w-auto"
-            label={landed ? 'Pippin at the next zone' : 'Pippin walking to the next zone'}
-          />
-        </div>
+
+        {showJourney && (
+          <motion.div
+            data-testid="red-panda-walker"
+            data-phase={phase}
+            className="absolute z-10"
+            style={{ left: CANVAS_LEFT, top: CANVAS_TOP }}
+            animate={{ opacity: arrived ? 0 : 1, y: arrived ? 8 : 0, scale: arrived ? 0.92 : 1 }}
+            transition={SPRINGS.gentle}
+          >
+            <ExplorerJourney
+              key={runKey}
+              dxCss={travelDistance}
+              ease="gait"
+              onDone={handleArrived}
+              label="Pippin walking to the next zone"
+              className="h-14 w-auto"
+            />
+          </motion.div>
+        )}
+
+        {showCelebration && (
+          <div
+            data-testid={showJourney ? undefined : 'red-panda-walker'}
+            data-phase={phase}
+            className="absolute bottom-[6px] z-10"
+            style={{ left: destCenter, transform: 'translateX(-50%)' }}
+          >
+            {reducedMotion ? (
+              <img
+                src={CELEBRATION_SRC}
+                alt=""
+                aria-hidden
+                draggable={false}
+                decoding="async"
+                className="h-14 w-auto"
+              />
+            ) : (
+              <motion.img
+                key={runKey}
+                src={CELEBRATION_SRC}
+                alt=""
+                aria-hidden
+                draggable={false}
+                decoding="async"
+                className="h-14 w-auto drop-shadow-[0_4px_6px_rgba(34,47,42,.12)]"
+                initial={{ opacity: 0, scale: 0.72, y: 8 }}
+                animate={arrived ? { opacity: 1, scale: 1, y: 0 } : { opacity: 0, scale: 0.72, y: 8 }}
+                transition={SPRINGS.bouncy}
+                onAnimationComplete={() => {
+                  if (arrived) setSettled(true);
+                }}
+              />
+            )}
+          </div>
+        )}
       </div>
 
       <div className="mt-2 flex items-start justify-between gap-4">
@@ -119,14 +205,14 @@ export function ZoneCrossing({
           <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
             Zone {pad(destinationNumber)}
           </p>
-          <p className={`text-xs font-semibold ${landed ? 'text-primary' : 'text-muted-foreground'}`}>
-            {landed ? 'Open' : 'Opening…'}
+          <p className={`text-xs font-semibold ${arrived ? 'text-primary' : 'text-muted-foreground'}`}>
+            {arrived ? 'Open' : 'Opening…'}
           </p>
         </div>
       </div>
 
       <p className="mt-3 text-sm leading-relaxed" data-testid="text-crossing-destination">
-        {landed ? (
+        {arrived ? (
           <>
             Crossed into Zone {pad(destinationNumber)}
             {destinationTitle ? <span className="text-muted-foreground"> · {destinationTitle}</span> : null}.

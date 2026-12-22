@@ -1,18 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
+import { ExplorerIdle, ExplorerLoop } from '@/components/explorer';
+import { useReducedMotion } from '@/lib/use-reduced-motion';
 
 /**
  * Pippin the red panda — the Memorisle mascot from the character sheet
  * (public/pippin/*.webp, cut out of the approved illustration at
  * #E85A2D / #FFF6E6 / #2C1B18 / #F6B325 / #1E5C46).
  *
- * Motion follows the representation Duolingo ships: Bodymovin/Lottie JSON
- * timelines (public/pippin-lottie/*.json) played by lottie-web. Each pose
- * is an image layer with keyframed transform tracks sampled from the old
- * CSS loops; the explorer is an image-sequence walk cycle (four legs in
- * diagonal trot pairs) plus `explorer-turn`, a 6.4s timeline whose
- * turnaround is baked from synthesized squash/hop frames — he walks out,
- * turns around, and walks back inside one looping asset. The static WebP
- * shows while the player loads and whenever reduced motion is preferred.
+ * Non-explorer poses are still Bodymovin/Lottie timelines
+ * (public/pippin-lottie/*.json) played by lottie-web. The explorer is a
+ * frame-accurate gallop/turn rig cut from the approved reference animation:
+ * three WebP atlases (gallop-right, turn, gallop-left) drawn on a single
+ * <canvas> by one requestAnimationFrame clock that owns both travel and frame
+ * choice (src/lib/explorer-engine.ts). `RedPanda pose="explorer"` gallops in
+ * place; `motion="turn"` / `ExplorerTurn` runs the full out-and-back route.
+ * The static WebP poster shows while atlases decode and whenever reduced
+ * motion is preferred.
  */
 
 export type PandaPose =
@@ -57,7 +60,7 @@ const POSE_ALT: Record<PandaPose, string> = {
 /** Native aspect (w/h) of each pose's Lottie composition (art + 6% margin). */
 const POSE_ASPECT: Record<PandaPose, number> = {
   welcome: 520 / 535,
-  explorer: 336 / 251,
+  explorer: 482 / 206, // explorer canvas aspect (see src/lib/explorer-atlas.ts)
   study: 531 / 533,
   streak: 625 / 562,
   celebration: 553 / 533,
@@ -66,24 +69,12 @@ const POSE_ASPECT: Record<PandaPose, number> = {
   tired: 634 / 515,
 };
 
-function useReducedMotion() {
-  // Read the media query at render time (not module scope): a module-level
-  // matchMedia call runs before the document is ready in some browsers and
-  // wrongly reports reduced motion, leaving only the static fallback.
-  const [reducedMotion, setReducedMotion] = useState(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return false;
-    return Boolean(window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  });
-  useEffect(() => {
-    const query = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    if (!query) return undefined;
-    const onChange = () => setReducedMotion(query.matches);
-    query.addEventListener?.('change', onChange);
-    return () => query.removeEventListener?.('change', onChange);
-  }, []);
-  return reducedMotion;
-}
-
+type LottieAnimation = {
+  destroy: () => void;
+  setSpeed: (speed: number) => void;
+  play: () => void;
+  pause: () => void;
+};
 type LottiePlayer = {
   loadAnimation: (params: {
     container: HTMLElement;
@@ -93,7 +84,7 @@ type LottiePlayer = {
     path?: string;
     animationData?: unknown;
     rendererSettings?: { preserveAspectRatio?: string };
-  }) => { destroy: () => void; setSpeed: (speed: number) => void };
+  }) => LottieAnimation;
 };
 let lottiePromise: Promise<LottiePlayer> | null = null;
 function loadLottie(): Promise<LottiePlayer> {
@@ -113,33 +104,36 @@ export function RedPanda({
   label,
   motion,
   speed = 1,
+  active = true,
 }: {
   pose?: RedPandaPose;
   className?: string;
   label?: string;
-  /** Explorer only: 'turn' plays the walk-out/turn/walk-back timeline. */
+  /** Explorer only: 'turn' runs the out-and-back gallop/turn route in place of the gallery loop. */
   motion?: 'walk' | 'turn';
-  /** Playback-rate multiplier for the Lottie timeline. */
+  /** Playback-rate multiplier for the animation. */
   speed?: number;
+  /** Pause/resume a mounted Lottie pose without destroying or refetching it. */
+  active?: boolean;
 }) {
   const art = POSE_ART[pose];
   const text = label ?? POSE_ALT[art];
   const reducedMotion = useReducedMotion();
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const animationRef = useRef<LottieAnimation | null>(null);
+  const activeRef = useRef(active);
+  activeRef.current = active;
   const [ready, setReady] = useState(false);
+  const isExplorer = art === 'explorer';
 
-  const lottiePath =
-    art === 'explorer'
-      ? motion === 'turn'
-        ? '/pippin-lottie/explorer-turn.json'
-        : '/pippin-lottie/explorer-walk.json'
-      : `/pippin-lottie/${art}.json`;
-  const stillSrc = art === 'explorer' ? '/pippin/explorer-static.webp' : `/pippin/${art}.webp`;
+  const lottiePath = `/pippin-lottie/${art}.json`;
+  const stillSrc = `/pippin/${art}.webp`;
 
   useEffect(() => {
-    if (reducedMotion || !hostRef.current) return undefined;
+    if (isExplorer || reducedMotion || !hostRef.current) return undefined;
     let destroyed = false;
-    let animation: { destroy: () => void; setSpeed: (speed: number) => void } | null = null;
+    let animation: LottieAnimation | null = null;
+    setReady(false);
     void (async () => {
       try {
         const lottie = await loadLottie();
@@ -160,7 +154,9 @@ export function RedPanda({
           rendererSettings: { preserveAspectRatio: 'xMidYMid meet' },
         });
         animation = anim;
+        animationRef.current = anim;
         anim.setSpeed(speed);
+        if (!activeRef.current) anim.pause();
         setReady(true);
       } catch {
         // Keep the still image if the player chunk or JSON fails to load.
@@ -168,12 +164,33 @@ export function RedPanda({
     })();
     return () => {
       destroyed = true;
+      if (animationRef.current === animation) animationRef.current = null;
       animation?.destroy();
     };
     // Keyed on the animation identity so pose/speed changes rebuild the
     // player instead of leaving a blank container.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reducedMotion, lottiePath, speed]);
+  }, [isExplorer, reducedMotion, lottiePath, speed]);
+
+  // Pause hidden poses in a cross-fade instead of restarting them: play()
+  // resumes from the current frame, and the animation is never rebuilt.
+  useEffect(() => {
+    if (isExplorer || reducedMotion) return;
+    const animation = animationRef.current;
+    if (!animation) return;
+    if (active) animation.play();
+    else animation.pause();
+  }, [active, isExplorer, reducedMotion, ready]);
+
+  if (isExplorer) {
+    // The explorer canvas renders its own poster until the atlas is decoded;
+    // reduced motion swaps to the static poster inside the same components.
+    return motion === 'turn' ? (
+      <ExplorerLoop className={className} label={label} speedScale={speed} />
+    ) : (
+      <ExplorerIdle className={className} label={label} speedScale={speed} />
+    );
+  }
 
   if (reducedMotion) {
     return (
@@ -213,21 +230,28 @@ export function RedPanda({
 }
 
 /**
- * An explorer who walks out along a route, turns around drawn-style, and
- * walks back — all inside the `explorer-turn` Lottie timeline. The parent
- * .panda-glide still drives translation (with a dwell at each end); speed
- * keeps the gait matched when the glide duration differs from 3.2s.
+ * An explorer who gallops out along a route, brakes, turns around in place
+ * (drawn turn clip, played once), and gallops back — travel and frame choice
+ * share one requestAnimationFrame clock so feet never skate. The route is the
+ * element's own box: centre the element where the panda should pivot and give
+ * `travelCss` (one-way path in CSS px) and an optional `liftLogical` arc.
  */
 export function ExplorerTurn({
   className = '',
   turnCycle,
+  travelCss,
+  liftLogical,
 }: {
-  /** Sizing classes for the explorer image (height + w-auto). */
+  /** Sizing classes for the explorer canvas (height + w-auto). */
   className?: string;
-  /** Full out-and-back cycle duration, e.g. '4.8s'; default timeline is 6.4s. */
+  /** Legacy: full out-and-back cycle duration, e.g. '4.8s'. */
   turnCycle?: string;
+  /** One-way path length in CSS px at this rendered size. */
+  travelCss?: number;
+  /** Upward arc in logical px at the middle of the path. */
+  liftLogical?: number;
 }) {
-  const seconds = turnCycle ? Number.parseFloat(turnCycle) : 6.4;
-  const speed = Number.isFinite(seconds) && seconds > 0 ? 6.4 / seconds : 1;
-  return <RedPanda pose="explorer" motion="turn" speed={speed} className={className} />;
+  const seconds = turnCycle ? Number.parseFloat(turnCycle) : Number.NaN;
+  const cycle = Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
+  return <ExplorerLoop className={className} turnCycle={cycle} travelCss={travelCss} liftLogical={liftLogical} />;
 }

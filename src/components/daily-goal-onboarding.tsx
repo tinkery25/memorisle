@@ -1,11 +1,12 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, ArrowRight, CalendarClock, Sparkles, UserRound } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useUpdateProfile } from '@/hooks/use-memorisle';
 import { ForgeActionButton, useForgePhase } from '@/components/forge-action-button';
 import { RedPanda, type PandaPose } from '@/components/red-panda';
 import { errorMessage } from '@/components/states';
 import { cleanDisplayName, initialsFor } from '@/lib/names';
+import { SPRINGS } from '@/lib/motion';
 
 const GOALS = [
   { minutes: 5, caption: 'A gentle warm-up' },
@@ -89,24 +90,43 @@ export function DailyGoalOnboarding({
     }
   };
 
-  // Typewriter speech, the way the reference mascot chats. Reduced motion
-  // (and very long text) shows the whole bubble at once.
+  // Typewriter speech, the way the reference mascot chats. Progress is kept
+  // per step: going Back to a step already seen shows its text immediately
+  // (or resumes mid-sentence) instead of restarting from zero. Reduced motion
+  // shows the whole bubble at once.
   const fullText = bubbleText(step);
-  const [typed, setTyped] = useState(fullText);
+  const typedRef = useRef<Partial<Record<Step, number>>>({});
+  const [typedState, setTypedState] = useState<{ step: Step; text: string }>({ step: 'intro', text: '' });
   useEffect(() => {
     if (reducedMotion) {
-      setTyped(fullText);
+      typedRef.current[step] = fullText.length;
+      setTypedState({ step, text: fullText });
       return undefined;
     }
-    setTyped('');
-    let index = 0;
+    let index = Math.min(typedRef.current[step] ?? 0, fullText.length);
+    typedRef.current[step] = index;
+    setTypedState({ step, text: fullText.slice(0, index) });
+    if (index >= fullText.length) return undefined;
     const timer = window.setInterval(() => {
-      index += 2;
-      setTyped(fullText.slice(0, index));
+      index = Math.min(fullText.length, index + 2);
+      typedRef.current[step] = index;
+      setTypedState({ step, text: fullText.slice(0, index) });
       if (index >= fullText.length) window.clearInterval(timer);
     }, 14);
     return () => window.clearInterval(timer);
-  }, [fullText, reducedMotion]);
+  }, [fullText, reducedMotion, step]);
+  // Render from the cached progress on the very first frame after a step
+  // change: a seen step appears complete immediately, an unseen one starts
+  // empty (never briefly showing the previous step's sentence).
+  const cachedChars = typedRef.current[step];
+  const typed =
+    typedState.step === step
+      ? typedState.text
+      : reducedMotion
+        ? fullText
+        : cachedChars === undefined
+          ? ''
+          : fullText.slice(0, Math.min(cachedChars, fullText.length));
 
   const progress = STEP_COUNT[step] ?? 0;
 
@@ -162,10 +182,6 @@ export function DailyGoalOnboarding({
     else goNext();
   };
 
-  const stepTransition = reducedMotion
-    ? { duration: 0.15 }
-    : { duration: 0.28, ease: [0.22, 0.9, 0.3, 1] as const };
-
   const continueLabel =
     step === 'intro' ? 'Ask away' : step === 'name' ? "That's me" : step === 'goal' ? 'Sounds good' : 'Perfect';
 
@@ -177,7 +193,7 @@ export function DailyGoalOnboarding({
         aria-labelledby="onboarding-title"
         initial={reducedMotion ? false : { opacity: 0, y: 18, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.28, ease: 'easeOut' }}
+        transition={reducedMotion ? { duration: 0 } : SPRINGS.gentle}
         data-testid="onboarding-card"
         className="flex min-h-dvh w-full flex-col bg-card sm:min-h-0 sm:max-w-[560px] sm:rounded-[28px] sm:border sm:border-border/80 sm:shadow-xl"
       >
@@ -192,7 +208,7 @@ export function DailyGoalOnboarding({
             aria-label={progress > 0 ? `Question ${progress} of 4` : 'Getting started'}
           >
             <div
-              className="h-full rounded-full bg-primary transition-[width] duration-300 ease-out"
+              className={`h-full rounded-full bg-primary ${reducedMotion ? '' : 'transition-[width] duration-300 ease-out'}`}
               style={{ width: `${(progress / 4) * 100}%` }}
             />
           </div>
@@ -216,35 +232,55 @@ export function DailyGoalOnboarding({
             Meet Pippin — a few quick questions
           </h2>
 
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={step}
-              initial={reducedMotion ? { opacity: 0 } : { opacity: 0, x: 18 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={reducedMotion ? { opacity: 0 } : { opacity: 0, x: -18 }}
-              transition={stepTransition}
-              className="flex flex-1 flex-col"
-            >
-              {/* Speech bubble + Pippin */}
-              <div className="mt-6">
-                <div className="relative min-h-[74px] rounded-[20px] border-2 border-border bg-background px-5 py-4">
-                  <p className="text-[15px] leading-relaxed text-foreground" aria-live="polite">
-                    {typed}
-                  </p>
-                  <span
-                    aria-hidden
-                    className="absolute -bottom-[9px] left-12 size-4 rotate-45 border-b-2 border-r-2 border-border bg-background"
-                  />
-                </div>
-                <div className="mt-3 flex justify-center" aria-hidden>
+          {/* Speech bubble: text is kept per step, so Back never retypes. */}
+          <div className="mt-6">
+            <div className="relative min-h-[74px] rounded-[20px] border-2 border-border bg-background px-5 py-4">
+              <p className="text-[15px] leading-relaxed text-foreground" aria-live="polite">
+                {typed}
+              </p>
+              <span
+                aria-hidden
+                className="absolute -bottom-[9px] left-12 size-4 rotate-45 border-b-2 border-r-2 border-border bg-background"
+              />
+            </div>
+          </div>
+
+          {/* ONE persistent Pippin actor for the whole onboarding flow. Every
+              step's pose stays mounted; only opacity/scale cross-fade and
+              hidden Lottie loops pause. Nothing remounts between steps. */}
+          <div className="relative mt-3 h-[132px] w-full sm:h-[156px]" aria-hidden>
+            {STEP_ORDER.map((layerStep) => {
+              const layerActive = layerStep === step;
+              return (
+                <motion.div
+                  key={layerStep}
+                  data-pose-step={layerStep}
+                  className="pointer-events-none absolute inset-0 flex items-center justify-center"
+                  initial={false}
+                  animate={{ opacity: layerActive ? 1 : 0, scale: layerActive ? 1 : 0.94 }}
+                  transition={reducedMotion ? { duration: 0 } : SPRINGS.gentle}
+                >
                   <RedPanda
-                    pose={STEP_POSE[step]}
-                    label={`Pippin — ${STEP_POSE[step]} pose`}
+                    pose={STEP_POSE[layerStep]}
+                    active={layerActive}
                     className="h-[132px] w-auto drop-shadow-[0_10px_14px_rgba(34,47,42,.16)] sm:h-[156px]"
                   />
-                </div>
-              </div>
+                </motion.div>
+              );
+            })}
+          </div>
 
+          <div className="grid flex-1">
+            <AnimatePresence initial={false} mode="sync">
+              <motion.div
+                key={step}
+                data-step-panel={step}
+                initial={reducedMotion ? false : { opacity: 0, x: 18, scale: 0.985 }}
+                animate={{ opacity: 1, x: 0, scale: 1 }}
+                exit={reducedMotion ? undefined : { opacity: 0, x: -18, scale: 0.985 }}
+                transition={reducedMotion ? { duration: 0 } : SPRINGS.snappy}
+                className="col-start-1 row-start-1 flex flex-col"
+              >
               {/* The question itself */}
               <div className="mt-2">
                 {step === 'name' && (
@@ -342,6 +378,7 @@ export function DailyGoalOnboarding({
               </div>
             </motion.div>
           </AnimatePresence>
+          </div>
 
           {/* Step controls — thumb-friendly, pinned to the bottom on phones */}
           <div className="mt-auto flex items-center justify-between gap-3 pt-6">

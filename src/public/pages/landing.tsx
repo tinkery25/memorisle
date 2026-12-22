@@ -100,9 +100,11 @@ function ExampleMap() {
             <circle cx="164" cy="24" r="3.5" fill="#B85E3B" opacity=".7" />
           </svg>
           <div className="pointer-events-none absolute left-1/2 top-0 z-10 -translate-x-1/2">
-            <div className="panda-glide">
-              <ExplorerTurn className="h-[68px] w-auto drop-shadow-[0_12px_18px_rgba(34,47,42,.18)]" />
-            </div>
+            <ExplorerTurn
+              travelCss={124}
+              liftLogical={10}
+              className="h-[68px] w-auto drop-shadow-[0_12px_18px_rgba(34,47,42,.18)]"
+            />
           </div>
         </div>
 

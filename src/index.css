@@ -396,16 +396,12 @@
   .float-soft { animation: float-soft 5.5s ease-in-out infinite; }
   .float-soft-delay { animation-delay: -2.6s; }
   .dash-flow { animation: dash-flow 1.3s linear infinite; }
-  .panda-glide { animation: panda-glide var(--glide-duration, 3.2s) ease-in-out infinite alternate; }
   .pop-in { animation: pop-in .4s cubic-bezier(.2,.9,.3,1.25) both; }
   .shake-x { animation: shake-x .42s cubic-bezier(.36,.07,.19,.97) both; }
   .wiggle-soft { animation: wiggle-soft 2.8s ease-in-out infinite; }
   .ticker-track { animation: ticker-scroll 36s linear infinite; }
   .ticker:hover .ticker-track { animation-play-state: paused; }
-  .auth-intro-logo { animation: auth-intro-logo .55s cubic-bezier(.2,.9,.3,1.25) both; }
-  .auth-intro-route { stroke-dasharray: 6 10; animation: dash-flow 1.2s linear infinite; }
-  .auth-intro-panda { animation: auth-intro-panda 2.6s cubic-bezier(.3,.7,.35,1) both; }
-  .auth-intro-tag { animation: pop-in .45s ease .6s both; }
+  .auth-intro-route { stroke-dasharray: 6 10; }
 
   /* Primary action: a quiet press and a thin ink sweep while work is in flight. */
   .btn-forge {
@@ -526,12 +522,6 @@
   to { stroke-dashoffset: -22; }
 }
 
-@keyframes panda-glide {
-  0% { transform: translate(0, 0) rotate(-1deg); }
-  78% { transform: translate(74px, -8px) rotate(1.5deg); }
-  100% { transform: translate(74px, -8px) rotate(1.5deg); }
-}
-
 @keyframes pop-in {
   from { opacity: 0; transform: translateY(8px) scale(.96); }
   to { opacity: 1; transform: translateY(0) scale(1); }
@@ -552,18 +542,6 @@
 @keyframes ticker-scroll {
   from { transform: translateX(0); }
   to { transform: translateX(-50%); }
-}
-
-@keyframes auth-intro-logo {
-  from { opacity: 0; transform: translateY(14px) scale(.9); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-@keyframes auth-intro-panda {
-  0% { opacity: 0; transform: translate(-24px, 2px); }
-  10% { opacity: 1; }
-  45% { transform: translate(58px, -1px); }
-  100% { opacity: 1; transform: translate(150px, -3px); }
 }
 
 /* Scroll-linked reveals, progressively enhanced: without scroll-driven
@@ -630,9 +608,14 @@
   transform-origin: top center;
 }
 
-/* Pippin the red panda: character-internal motion now lives in Lottie
-   timelines (public/pippin-lottie/*.json, played by lottie-web via
-   RedPanda); CSS only drives container travel such as .panda-glide. */
+/* Pippin the red panda: non-explorer poses play Lottie timelines
+   (public/pippin-lottie/*.json via lottie-web). The explorer gallops and turns
+   on a <canvas> driven by one requestAnimationFrame clock (travel + frame
+   choice) from src/lib/explorer-engine.ts; no CSS travel animation is used. */
+.explorer-canvas {
+  display: block;
+  image-rendering: auto;
+}
 
 
 /* The 404 scene: a dotted chart, a dashed trail and a wandering compass. */
@@ -707,16 +690,10 @@
   .hero-route,
   .float-soft,
   .dash-flow,
-  .panda-glide,
-  .panda-turn,
   .pop-in,
   .shake-x,
   .wiggle-soft,
   .ticker-track,
-  .auth-intro-logo,
-  .auth-intro-route,
-  .auth-intro-panda,
-  .auth-intro-tag,
   .fade-up {
     animation: none !important;
   }
@@ -724,6 +701,19 @@
   .btn-pop-arrow,
   .forge-pop {
     transition: none !important;
+  }
+  /* Catch-all so every progress bar, Forge fill/left slide, spinner, pulse,
+     caret, Radix enter/exit and Tailwind transition respects the preference
+     even when a component forgets its own branch. */
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
   }
 }
 
