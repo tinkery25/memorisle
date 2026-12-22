@@ -6,11 +6,15 @@ export function LegalArticle({
   eyebrow,
   title,
   intro,
+  contactHref = 'https://github.com/tinkery25/memorisle/issues',
+  contactLabel = 'Ask a question',
   children,
 }: {
   eyebrow: string;
   title: ReactNode;
   intro: ReactNode;
+  contactHref?: string;
+  contactLabel?: string;
   children: ReactNode;
 }) {
   return (
@@ -39,12 +43,12 @@ export function LegalArticle({
               Plain language, no dark patterns. If anything here is unclear, ask before you upload.
             </p>
             <a
-              href="https://github.com/tinkery25/memorisle/issues"
-              target="_blank"
-              rel="noreferrer"
-              className="mt-4 inline-flex text-[12px] font-semibold text-primary transition-colors hover:text-accent"
+              href={contactHref}
+              target={contactHref.startsWith('http') ? '_blank' : undefined}
+              rel={contactHref.startsWith('http') ? 'noreferrer' : undefined}
+              className="mt-4 inline-flex break-all text-[12px] font-semibold text-primary transition-colors hover:text-accent"
             >
-              Ask a question
+              {contactLabel}
             </a>
           </aside>
           <article className="min-w-0 max-w-[72ch] space-y-8">{children}</article>

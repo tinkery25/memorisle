@@ -122,9 +122,15 @@ function PublicFooter({ path }: { path: PublicPath }) {
               <li><Link to="/login" className="transition-colors hover:text-foreground">Start studying</Link></li>
               <li><Link to="/login" className="transition-colors hover:text-foreground">Sign in</Link></li>
               <li>
-                <a href="https://github.com/tinkery25/memorisle" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 transition-colors hover:text-foreground">
-                  Project notes <ArrowUpRight className="size-3" />
-                </a>
+                {path === '/privacy' ? (
+                  <a href="mailto:support@memorisle.com" className="inline-flex items-center gap-1 break-all transition-colors hover:text-foreground">
+                    support@memorisle.com
+                  </a>
+                ) : (
+                  <a href="https://github.com/tinkery25/memorisle" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 transition-colors hover:text-foreground">
+                    Project notes <ArrowUpRight className="size-3" />
+                  </a>
+                )}
               </li>
             </ul>
           </div>

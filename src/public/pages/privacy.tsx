@@ -19,6 +19,8 @@ export default function PrivacyPage() {
           advertising trackers on this site.
         </p>
       }
+      contactHref="mailto:support@memorisle.com"
+      contactLabel="support@memorisle.com"
     >
       <LegalSection title="What Memorisle stores">
         <p>
@@ -104,7 +106,14 @@ export default function PrivacyPage() {
       <LegalSection title="Changes and contact">
         <p>
           If this policy changes in a way that matters, the date at the top changes with it. Questions, corrections and
-          deletion requests can be raised through the project's issue tracker, linked in the footer.
+          deletion requests can be sent to{' '}
+          <a
+            href="mailto:support@memorisle.com"
+            className="font-semibold text-primary transition-colors hover:text-accent"
+          >
+            support@memorisle.com
+          </a>
+          .
         </p>
       </LegalSection>
     </LegalArticle>
