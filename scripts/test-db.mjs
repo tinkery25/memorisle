@@ -100,12 +100,28 @@ async function main() {
     run('docker', ['run', '--name', container, '-e', 'POSTGRES_PASSWORD=postgres', '-d', image]);
     started = true;
 
+    // The supabase/postgres entrypoint starts a temporary server for its init
+    // pass, shuts it down, then starts the real one. A single pg_isready can
+    // catch the init server and fail moments later, so confirm a query still
+    // succeeds after a short pause.
     let ready = false;
     for (let attempt = 0; attempt < 120; attempt += 1) {
-      const probe = run('docker', ['exec', container, 'pg_isready', '-U', 'postgres', '-q'], { allowFailure: true });
-      if (probe.status === 0) {
-        ready = true;
-        break;
+      const probe = run(
+        'docker',
+        ['exec', container, 'psql', '-U', 'postgres', '-X', '-Atc', 'select 1'],
+        { allowFailure: true },
+      );
+      if (probe.status === 0 && probe.stdout.trim() === '1') {
+        await sleep(1500);
+        const confirm = run(
+          'docker',
+          ['exec', container, 'psql', '-U', 'postgres', '-X', '-Atc', 'select 1'],
+          { allowFailure: true },
+        );
+        if (confirm.status === 0 && confirm.stdout.trim() === '1') {
+          ready = true;
+          break;
+        }
       }
       await sleep(500);
     }

@@ -41,7 +41,7 @@ git checkout dev
 
 Run migrations against the dev database first, verify, then run the same file
 against production. Never edit an applied migration; add the next numbered
-file. `supabase/migrations/` currently ends at `016_quiz_answer_checks.sql` (re-runnable).
+file. `supabase/migrations/` currently ends at `017_quiz_answer_attempt_window.sql` (re-runnable).
 
 Edge Functions are not deployed by a git push. Whenever anything under
 `supabase/functions/` changes, redeploy them (dev first, then production):
@@ -104,6 +104,7 @@ dev site before a session.
    - `supabase/migrations/014_append_only_quiz_saves.sql`
    - `supabase/migrations/015_security_hardening_followup.sql`
    - `supabase/migrations/016_quiz_answer_checks.sql`
+   - `supabase/migrations/017_quiz_answer_attempt_window.sql`
 
    There is no seed step. The `documents` Storage bucket, RLS policies, auth
    trigger and RPCs are created by the migrations. Sign up on the dev site to
