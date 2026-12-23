@@ -105,6 +105,13 @@ export type Quiz = {
   questions: QuizQuestion[];
 };
 
+/** Returned by check_quiz_answer() after the first selected option is recorded. */
+export type QuizAnswerCheckResult = {
+  isCorrect: boolean;
+  correctText: string;
+  explanation?: string;
+};
+
 export type ReviewDue = {
   zoneId: string;
   islandId: string;

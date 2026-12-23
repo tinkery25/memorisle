@@ -21,6 +21,8 @@ type Props = {
   fullWidth?: boolean;
   /** `entry` uses the map lock (sign-in); `route` uses a destination flag. */
   marker?: 'entry' | 'route';
+  /** Focus the button when it mounts (used by the quiz feedback sheet). */
+  autoFocus?: boolean;
 };
 
 const RAYS = Array.from({ length: 8 }, (_, index) => index);
@@ -74,6 +76,7 @@ export function ForgeActionButton({
   tone = 'sidebar',
   fullWidth = true,
   marker = 'route',
+  autoFocus = false,
 }: Props) {
   const [fill, setFill] = useState(0);
 
@@ -104,6 +107,7 @@ export function ForgeActionButton({
       type={type}
       onClick={onClick}
       disabled={disabled || busy}
+      autoFocus={autoFocus}
       data-testid={testId}
       data-phase={phase}
       aria-busy={busy}

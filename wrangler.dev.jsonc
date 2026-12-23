@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  // Dev Worker (memorisle.win / dev.memorisle.com). The dev Cloudflare project
+  // Dev Worker (dev.staging.memorisle.com). The dev Cloudflare project
   // deploys with
   //   npx wrangler deploy --config wrangler.dev.jsonc
   // Everything else matches wrangler.jsonc; only the Worker name differs.

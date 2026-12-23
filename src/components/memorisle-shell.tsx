@@ -1,10 +1,13 @@
 import { BookOpen, Gem, Home, LogOut, Plus, UserRound, Flame } from 'lucide-react';
+import { motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { BrandMark, type BrandTone } from '@/components/brand';
 import { useGetProfile, useRefillEnergy, useRefillEnergyWithGems } from '@/hooks/use-memorisle';
 import { usePinnedBottomBar } from '@/hooks/use-pinned-bottom-bar';
+import { SPRINGS } from '@/lib/motion';
+import { useReducedMotion } from '@/lib/use-reduced-motion';
 import { applyAppMeta } from '@/public/meta';
 import { APP_SHELL_META } from '@/public/site';
 import { initialsFor } from '@/lib/names';
@@ -213,7 +216,26 @@ export function SectionLabel({ children }: { children: ReactNode }) {
 }
 
 export function ProgressBar({ value, className = '' }: { value: number; className?: string }) {
-  return <div className={`h-2 overflow-hidden rounded-full bg-muted ${className}`}><div className="h-full rounded-full bg-primary transition-[width] duration-700 ease-out" style={{ width: `${Math.min(100, Math.max(0, value))}%` }} /></div>;
+  const reducedMotion = useReducedMotion();
+  const clamped = Math.min(100, Math.max(0, value));
+  return (
+    <div
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(clamped)}
+      className={`h-2 overflow-hidden rounded-full bg-muted ${className}`}
+    >
+      {/* Framer springs the fill so each completed question lands with a
+          little weight instead of sliding linearly; reduced motion jumps. */}
+      <motion.div
+        className="h-full rounded-full bg-primary"
+        initial={false}
+        animate={{ width: `${clamped}%` }}
+        transition={reducedMotion ? { duration: 0 } : SPRINGS.snappy}
+      />
+    </div>
+  );
 }
 
 export function PageFrame({ children, className = '' }: { children: ReactNode; className?: string }) {

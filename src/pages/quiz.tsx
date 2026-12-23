@@ -1,11 +1,43 @@
-import { ArrowLeft, ArrowRight, Check, CircleHelp, Gem, RotateCcw, Sparkles, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  CircleHelp,
+  Flame,
+  Gem,
+  RotateCcw,
+  Sparkles,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { presentQuiz } from '@/lib/shuffle';
 import { Confetti } from '@/components/celebration';
-import { ForgeActionButton, useForgePhase } from '@/components/forge-action-button';
+import { ForgeActionButton } from '@/components/forge-action-button';
+import { QuizFeedbackSheet, type QuizFeedback } from '@/components/quiz-feedback-sheet';
+import { QuizPippin } from '@/components/quiz-pippin';
 import type { Quiz, QuizAttemptResult } from '@/lib/types';
 import { useCreateQuizAttempt, useGenerateZoneQuiz, useGetIsland, useGetZone } from '@/hooks/use-memorisle';
+import { checkQuizAnswer } from '@/lib/api';
+import { SPRINGS } from '@/lib/motion';
+import {
+  QUIZ_CHECK_MIN_MS,
+  checkErrorMessage,
+  countUpValue,
+  feedbackReactionPose,
+  playFeedbackSound,
+  primeFeedbackAudio,
+  readSoundMuted,
+  resultReactionPose,
+  triggerHaptic,
+  wait,
+  withSingleRetry,
+  writeSoundMuted,
+} from '@/lib/quiz-feedback';
+import { useReducedMotion } from '@/lib/use-reduced-motion';
 import { ZoneCrossing } from '@/components/zone-crossing';
 import { AppShell, PageFrame, ProgressBar } from '@/components/memorisle-shell';
 import { ErrorState, LoadingState, errorMessage } from '@/components/states';
@@ -18,9 +50,90 @@ function describeSubmitError(cause: unknown) {
   return detail || 'We could not save this session. Your answers are still here — try again.';
 }
 
+type OptionState = 'idle' | 'selected' | 'correct' | 'wrong' | 'muted';
+
+const OPTION_CLASS: Record<OptionState, string> = {
+  idle: 'border-border bg-card hover:border-primary/40',
+  selected: 'border-primary bg-primary/5',
+  correct: 'border-emerald-700 bg-emerald-700/10',
+  wrong: 'border-red-700 bg-red-700/10',
+  muted: 'border-border/60 bg-card opacity-55',
+};
+
+const OPTION_BADGE_CLASS: Record<OptionState, string> = {
+  idle: 'border-border text-muted-foreground',
+  selected: 'border-primary bg-primary/10 text-primary',
+  correct: 'border-emerald-700 bg-emerald-700 text-white',
+  wrong: 'border-red-700 bg-red-700 text-white',
+  muted: 'border-border text-muted-foreground',
+};
+
+/**
+ * End-of-quiz beat: the XP total counts up while Pippin reacts to the score,
+ * then the existing result screen takes over. Reduced motion shows the final
+ * total immediately.
+ */
+function XpCountUp({ result, onComplete }: { result: QuizAttemptResult; onComplete: () => void }) {
+  const reducedMotion = useReducedMotion();
+  const [shown, setShown] = useState(() => (reducedMotion ? result.xpEarned : 0));
+  const [finished, setFinished] = useState(reducedMotion);
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
+
+  useEffect(() => {
+    if (reducedMotion) {
+      setShown(result.xpEarned);
+      setFinished(true);
+      const timer = window.setTimeout(() => onCompleteRef.current(), 420);
+      return () => window.clearTimeout(timer);
+    }
+    const duration = 950;
+    const holdMs = 420;
+    const start = performance.now();
+    let frame = 0;
+    let timer = 0;
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - start) / duration);
+      setShown(countUpValue(result.xpEarned, progress));
+      if (progress < 1) {
+        frame = window.requestAnimationFrame(tick);
+        return;
+      }
+      setFinished(true);
+      timer = window.setTimeout(() => onCompleteRef.current(), holdMs);
+    };
+    frame = window.requestAnimationFrame(tick);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [reducedMotion, result.xpEarned]);
+
+  return (
+    <div
+      data-testid="quiz-xp-countup"
+      data-complete={finished ? 'true' : 'false'}
+      className="relative flex min-h-[60vh] flex-col items-center justify-center overflow-hidden rounded-[26px] border border-border/80 bg-card px-6 py-10 text-center"
+    >
+      <QuizPippin pose={resultReactionPose(result.percentage)} className="h-[132px] w-[152px]" />
+      <p className="mt-4 field-label text-accent">Session complete</p>
+      <p
+        data-testid="text-xp-countup"
+        className="mt-2 font-display text-6xl leading-none tracking-[-0.04em] tabular-nums"
+      >
+        +{shown} XP
+      </p>
+      <p className="mt-3 text-sm text-muted-foreground">
+        {result.score} of {result.totalQuestions} correct · +{result.gemsEarned} gems
+      </p>
+    </div>
+  );
+}
+
 export default function QuizPage() {
   const { zoneId = '' } = useParams<{ zoneId: string }>();
   const setLocation = useNavigate();
+  const reducedMotion = useReducedMotion();
   const zone = useGetZone(zoneId);
   const island = useGetIsland(zone.data?.islandId ?? '');
   const generateQuiz = useGenerateZoneQuiz();
@@ -29,24 +142,64 @@ export default function QuizPage() {
   // The server stores one canonical quiz per zone. Keep it untouched so every
   // retry can be re-shuffled from the same validated source.
   const canonicalQuiz = useRef<Quiz | null>(null);
-  const showQuiz = (canonical: Quiz) => {
-    canonicalQuiz.current = canonical;
-    setQuiz(presentQuiz(canonical));
-  };
   const [result, setResult] = useState<QuizAttemptResult | null>(null);
+  const [pendingResult, setPendingResult] = useState<QuizAttemptResult | null>(null);
   const [questionIndex, setQuestionIndex] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
+  // Set as soon as Check is first pressed so the first selection can never be
+  // swapped while a check is in flight, after a network error, or afterwards.
+  const [lockedSelection, setLockedSelection] = useState<number | null>(null);
   const [answers, setAnswers] = useState<number[]>([]);
-  const [startedAt] = useState(() => Date.now());
+  const [feedback, setFeedback] = useState<QuizFeedback | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [checkError, setCheckError] = useState('');
+  const [combo, setCombo] = useState(0);
+  const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const [soundMuted, setSoundMuted] = useState(() => readSoundMuted());
+  const soundMutedRef = useRef(soundMuted);
+  soundMutedRef.current = soundMuted;
+  const startedAt = useRef(Date.now());
+  const runToken = useRef(0);
+  const checkInFlight = useRef(false);
+  const submitInFlight = useRef(false);
   const requestedZone = useRef<string | null>(null);
-  const forge = useForgePhase(900);
+
+  const resetRun = () => {
+    runToken.current += 1;
+    checkInFlight.current = false;
+    submitInFlight.current = false;
+    startedAt.current = Date.now();
+    setResult(null);
+    setPendingResult(null);
+    setQuestionIndex(0);
+    setSelected(null);
+    setLockedSelection(null);
+    setAnswers([]);
+    setFeedback(null);
+    setChecking(false);
+    setCheckError('');
+    setCombo(0);
+    setSaving(false);
+    setSubmitError('');
+  };
+
+  const showQuiz = (canonical: Quiz) => {
+    canonicalQuiz.current = canonical;
+    resetRun();
+    setQuiz(presentQuiz(canonical));
+  };
 
   useEffect(() => {
     if (!zoneId || requestedZone.current === zoneId) return;
     requestedZone.current = zoneId;
     generateQuiz.mutate({ zoneId }, { onSuccess: (canonical) => showQuiz(canonical) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [zoneId]);
+
+  useEffect(() => () => {
+    runToken.current += 1;
+  }, []);
 
   if (zone.isError) return <AppShell><PageFrame><ErrorState detail={errorMessage(zone.error)} onRetry={() => zone.refetch()} /></PageFrame></AppShell>;
   if (generateQuiz.isError) return <AppShell><PageFrame><ErrorState detail={errorMessage(generateQuiz.error)} label="This quiz could not be prepared." onRetry={() => generateQuiz.mutate({ zoneId }, { onSuccess: (canonical) => showQuiz(canonical) })} /></PageFrame></AppShell>;
@@ -87,7 +240,7 @@ export default function QuizPage() {
             {celebrate && <Confetti />}
             <p className="mb-3 text-sm text-primary-foreground/65">Your result</p>
             <div className="mb-6 flex items-end gap-3">
-              <span className="font-display text-7xl">{Math.round(result.percentage)}%</span>
+              <span data-testid="text-result-percentage" className="font-display text-7xl">{Math.round(result.percentage)}%</span>
               <span className="pb-3 text-sm text-primary-foreground/70">{result.score} of {result.totalQuestions} correct</span>
             </div>
             {flawless && (
@@ -174,10 +327,7 @@ export default function QuizPage() {
               type="button"
               onClick={() => {
                 if (canonicalQuiz.current) setQuiz(presentQuiz(canonicalQuiz.current));
-                setResult(null);
-                setQuestionIndex(0);
-                setAnswers([]);
-                setSelected(null);
+                resetRun();
               }}
               data-testid="button-quiz-again"
               className="inline-flex items-center justify-center gap-2 rounded-full border border-border bg-card px-5 py-3 text-sm font-semibold"
@@ -218,49 +368,145 @@ export default function QuizPage() {
     );
   }
 
+  if (pendingResult) {
+    return (
+      <AppShell>
+        <PageFrame className="max-w-[720px]">
+          <XpCountUp result={pendingResult} onComplete={() => setResult(pendingResult)} />
+        </PageFrame>
+      </AppShell>
+    );
+  }
+
+  const totalQuestions = quiz.questions.length;
   const question = quiz.questions[questionIndex];
+  const completed = questionIndex + (feedback ? 1 : 0);
+  const progressValue = (completed / totalQuestions) * 100;
+  const pippinPose = feedback
+    ? feedbackReactionPose(feedback.isCorrect ? 'correct' : 'wrong')
+    : feedbackReactionPose(checking ? 'checking' : 'idle');
+  const isLastQuestion = questionIndex === totalQuestions - 1;
+
   const choose = (index: number) => {
+    if (checking || saving || feedback || lockedSelection !== null) return;
     setSelected(index);
-    if (submitError) setSubmitError('');
+    if (checkError) setCheckError('');
   };
+
+  const checkAnswer = async () => {
+    if (selected === null || checking || checkInFlight.current || saving || feedback) return;
+    const token = runToken.current;
+    const questionAt = questionIndex;
+    const chosenIndex = selected;
+    const chosenText = question.options[chosenIndex];
+    const quizId = quiz.id;
+
+    checkInFlight.current = true;
+    setChecking(true);
+    setLockedSelection(chosenIndex);
+    setCheckError('');
+    // Create/resume the AudioContext inside the click gesture so the short
+    // blip can play as soon as the server answers.
+    primeFeedbackAudio();
+    const startedAtMs = performance.now();
+
+    try {
+      // check_quiz_answer is idempotent, so retrying a dropped response is
+      // safe: the server returns the first recorded result.
+      const answerResult = await withSingleRetry(() =>
+        checkQuizAnswer({ quizId, questionIndex: questionAt, selectedOption: chosenText }),
+      );
+      // Keep the optimistic "Checking" beat visible, but well under 400 ms
+      // on a fast connection; slow networks simply wait for the server.
+      const elapsed = performance.now() - startedAtMs;
+      if (elapsed < QUIZ_CHECK_MIN_MS) await wait(QUIZ_CHECK_MIN_MS - elapsed);
+      if (runToken.current !== token) return;
+
+      // A refresh mid-attempt can find a recorded answer from before. When the
+      // server says the recorded answer was right, the correct option is the
+      // recorded one, so highlight/store that option rather than the click.
+      const correctIndex = question.options.indexOf(answerResult.correctText);
+      const recordedIndex = answerResult.isCorrect && correctIndex >= 0 ? correctIndex : chosenIndex;
+      setAnswers((previous) => {
+        const next = [...previous];
+        next[questionAt] = recordedIndex;
+        return next;
+      });
+      setFeedback({
+        selectedIndex: recordedIndex,
+        selectedText: question.options[recordedIndex] ?? chosenText,
+        isCorrect: answerResult.isCorrect,
+        correctText: answerResult.correctText,
+        explanation: answerResult.explanation,
+      });
+      setCombo((previous) => (answerResult.isCorrect ? previous + 1 : 0));
+      triggerHaptic(answerResult.isCorrect);
+      playFeedbackSound(answerResult.isCorrect ? 'correct' : 'wrong', soundMutedRef.current);
+    } catch (cause) {
+      if (runToken.current !== token) return;
+      console.error('Memorisle answer check failed:', errorMessage(cause));
+      setCheckError(checkErrorMessage(cause));
+    } finally {
+      checkInFlight.current = false;
+      if (runToken.current === token) setChecking(false);
+    }
+  };
+
   const continueQuiz = () => {
-    if (selected === null) return;
-    const nextAnswers = [...answers, selected];
-    if (questionIndex < quiz.questions.length - 1) {
-      setAnswers(nextAnswers);
+    if (!feedback || saving || submitInFlight.current) return;
+    if (!isLastQuestion) {
       setQuestionIndex(questionIndex + 1);
       setSelected(null);
+      setLockedSelection(null);
+      setFeedback(null);
+      setCheckError('');
       return;
     }
+
+    const orderedAnswers = quiz.questions.map((item, index) => {
+      const answerIndex = answers[index];
+      return {
+        questionIndex: index,
+        selectedOption: typeof answerIndex === 'number' ? item.options[answerIndex] : '',
+      };
+    });
+    if (orderedAnswers.some((answer) => typeof answer.selectedOption !== 'string' || !answer.selectedOption)) {
+      setSubmitError('Answer every question before finishing.');
+      return;
+    }
+
+    const token = runToken.current;
+    submitInFlight.current = true;
     setSubmitError('');
-    forge.begin();
-    submitAttempt.mutate({
+    setSaving(true);
+    // Unlike check_quiz_answer, submitting an attempt is not idempotent (it
+    // awards XP, gems and energy), so a failure keeps the sheet and selection
+    // on screen for an explicit retry instead of risking a double submit.
+    void submitAttempt.mutateAsync({
       data: {
         quizId: quiz.id,
         zoneId,
-        answers: nextAnswers.map((answer, index) => ({
-          questionIndex: index,
-          selectedOption: quiz.questions[index].options[answer],
-        })),
-        timeSpentSeconds: Math.max(1, Math.round((Date.now() - startedAt) / 1000)),
+        answers: orderedAnswers,
+        timeSpentSeconds: Math.max(1, Math.round((Date.now() - startedAt.current) / 1000)),
       },
-    }, {
-      onSuccess: (attemptResult) => {
-        forge.succeed();
-        window.setTimeout(() => setResult(attemptResult), 560);
-      },
-      onError: (cause) => {
-        console.error('Memorisle quiz attempt failed:', errorMessage(cause));
-        forge.fail();
-        setSubmitError(describeSubmitError(cause));
-      },
+    }).then((attemptResult) => {
+      submitInFlight.current = false;
+      if (runToken.current !== token) return;
+      setSaving(false);
+      setPendingResult(attemptResult);
+    }).catch((cause) => {
+      submitInFlight.current = false;
+      if (runToken.current !== token) return;
+      console.error('Memorisle quiz attempt failed:', errorMessage(cause));
+      setSaving(false);
+      setSubmitError(describeSubmitError(cause));
     });
   };
 
   return (
     <AppShell>
       <PageFrame className="max-w-[820px]">
-        <div className="mb-8 flex items-center justify-between">
+        <div className="mb-6 flex items-center justify-between">
           <button
             type="button"
             onClick={() => setLocation(`/app/islands/${zone.data.islandId}`)}
@@ -269,65 +515,157 @@ export default function QuizPage() {
           >
             <ArrowLeft className="size-4" /> Leave quiz
           </button>
-          <span className="font-mono text-[11px] text-muted-foreground">
-            {String(questionIndex + 1).padStart(2, '0')} / {String(quiz.questions.length).padStart(2, '0')}
-          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const next = !soundMuted;
+                setSoundMuted(next);
+                writeSoundMuted(next);
+              }}
+              aria-pressed={soundMuted}
+              aria-label={soundMuted ? 'Unmute quiz sounds' : 'Mute quiz sounds'}
+              data-testid="button-quiz-sound"
+              data-muted={soundMuted ? 'true' : 'false'}
+              className="grid size-9 place-items-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:text-foreground"
+            >
+              {soundMuted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
+            </button>
+            <span className="font-mono text-[11px] text-muted-foreground">
+              {String(questionIndex + 1).padStart(2, '0')} / {String(totalQuestions).padStart(2, '0')}
+            </span>
+          </div>
         </div>
-        <div className="mb-10">
+
+        <div className="mb-6">
           <div className="mb-3 flex items-center justify-between text-xs text-muted-foreground">
             <span>{zone.data.title}</span>
-            <span>{Math.round((questionIndex / quiz.questions.length) * 100)}%</span>
+            <span data-testid="text-quiz-progress">{Math.round(progressValue)}%</span>
           </div>
-          <ProgressBar value={(questionIndex / quiz.questions.length) * 100} className="h-1" />
+          <ProgressBar value={progressValue} className="h-1.5" />
         </div>
-        <div className="mb-8 flex items-center gap-3">
-          <span className="grid size-9 place-items-center rounded-xl bg-secondary/45 text-primary"><CircleHelp className="size-5" /></span>
-          <span className="text-xs font-semibold uppercase tracking-[0.13em] text-muted-foreground">Recall the idea</span>
+
+        <div className="mb-7 flex items-end justify-between gap-4">
+          <div className="min-w-0 flex-1 pb-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-2 rounded-xl bg-secondary/45 px-2.5 py-2 text-xs font-semibold uppercase tracking-[0.13em] text-muted-foreground">
+                <CircleHelp className="size-4 text-primary" /> Recall the idea
+              </span>
+              <AnimatePresence initial={false} mode="wait">
+                {combo >= 2 && (
+                  <motion.span
+                    key={combo}
+                    data-testid="quiz-combo"
+                    initial={reducedMotion ? false : { scale: 0.55, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    exit={
+                      reducedMotion
+                        ? { opacity: 0, transition: { duration: 0 } }
+                        : { scale: 0.8, opacity: 0, transition: { duration: 0.08 } }
+                    }
+                    transition={reducedMotion ? { duration: 0 } : SPRINGS.bouncy}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-1.5 text-xs font-bold text-accent-foreground shadow-[0_3px_0_rgba(34,47,42,.16)]"
+                  >
+                    <Flame className="size-3.5" aria-hidden /> {combo} in a row
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </div>
+            <p className="mt-3 hidden text-xs text-muted-foreground sm:block">
+              {feedback
+                ? feedback.isCorrect
+                  ? 'Well recalled.'
+                  : 'Read why, then keep moving.'
+                : 'Pick one answer, then check it.'}
+            </p>
+          </div>
+          <QuizPippin pose={pippinPose} className="h-[96px] w-[108px] shrink-0 sm:h-[112px] sm:w-[128px]" />
         </div>
-        <h1 data-testid={`text-question-${question.id}`} className="mb-10 max-w-2xl font-display text-4xl leading-[1.05] tracking-[-0.035em] sm:text-5xl">{question.prompt}</h1>
+
+        <h1 data-testid={`text-question-${question.id}`} className="mb-8 max-w-2xl font-display text-4xl leading-[1.05] tracking-[-0.035em] sm:text-5xl">{question.prompt}</h1>
+
         <div className="space-y-3">
           {question.options.map((option, index) => {
             const isSelected = selected === index;
+            let optionState: OptionState;
+            if (feedback) {
+              if (option === feedback.correctText) optionState = 'correct';
+              else if (index === feedback.selectedIndex) optionState = 'wrong';
+              else optionState = 'muted';
+            } else {
+              optionState = isSelected ? 'selected' : 'idle';
+            }
+            const locked = checking || saving || feedback !== null || lockedSelection !== null;
             return (
-              <button
-                key={`${index}-${option}`}
+              <motion.button
+                key={`${question.id}-${index}-${option}`}
                 type="button"
+                disabled={locked}
                 onClick={() => choose(index)}
                 data-testid={`button-option-${index}`}
-                className={`flex w-full items-center gap-4 rounded-2xl border p-4 text-left text-sm transition-all ${isSelected ? 'border-primary bg-primary/5' : 'border-border bg-card hover:border-primary/40'}`}
+                data-state={optionState}
+                data-selected={isSelected ? 'true' : 'false'}
+                aria-pressed={isSelected}
+                initial={false}
+                animate={{ scale: optionState === 'selected' ? 1.015 : 1 }}
+                whileTap={locked || reducedMotion ? undefined : { scale: 0.985 }}
+                transition={reducedMotion ? { duration: 0 } : SPRINGS.snappy}
+                className={`flex w-full items-center gap-4 rounded-2xl border-2 p-4 text-left text-sm transition-colors disabled:cursor-default ${OPTION_CLASS[optionState]}`}
               >
-                <span className={`grid size-8 shrink-0 place-items-center rounded-full border font-mono text-xs ${isSelected ? 'border-primary text-primary' : 'border-border text-muted-foreground'}`}>
-                  {String.fromCharCode(65 + index)}
-                </span>
+                <motion.span
+                  initial={false}
+                  animate={{ scale: optionState === 'correct' || optionState === 'wrong' ? 1.08 : 1 }}
+                  transition={reducedMotion ? { duration: 0 } : SPRINGS.bouncy}
+                  className={`grid size-8 shrink-0 place-items-center rounded-full border font-mono text-xs ${OPTION_BADGE_CLASS[optionState]}`}
+                >
+                  {optionState === 'correct' ? (
+                    <Check className="size-4" strokeWidth={3} aria-hidden />
+                  ) : optionState === 'wrong' ? (
+                    <X className="size-4" strokeWidth={3} aria-hidden />
+                  ) : (
+                    String.fromCharCode(65 + index)
+                  )}
+                </motion.span>
                 <span>{option}</span>
-              </button>
+              </motion.button>
             );
           })}
         </div>
-        {submitError && (
-          <p
-            role="alert"
-            data-testid="text-quiz-submit-error"
-            className="mt-6 flex items-start gap-2 rounded-2xl border border-destructive/25 bg-destructive/5 px-4 py-3 text-xs leading-relaxed text-destructive"
-          >
+
+        {checkError && (
+          <div role="alert" data-testid="text-quiz-check-error" className="mt-5 flex items-start gap-2 rounded-2xl border border-red-700/25 bg-red-700/5 px-4 py-3 text-xs leading-relaxed text-red-800">
             <X className="mt-0.5 size-4 shrink-0" aria-hidden />
-            <span>{submitError}</span>
-          </p>
+            <span>{checkError}</span>
+          </div>
         )}
-        <div className="mt-8 flex justify-end">
+
+        <div className="mt-7 flex justify-end">
           <ForgeActionButton
             type="button"
-            phase={forge.phase}
-            onClick={continueQuiz}
-            disabled={selected === null}
-            testId="button-submit-answer"
+            phase={checking ? 'working' : 'idle'}
+            onClick={() => void checkAnswer()}
+            disabled={selected === null || feedback !== null}
+            testId="button-check-answer"
             tone="primary"
             fullWidth={false}
-            workingLabel="Saving your progress"
-            doneLabel="Session saved"
-            idle={<> {questionIndex === quiz.questions.length - 1 ? 'Finish session' : 'Next question'} <ArrowRight className="size-4" /></>}
+            workingLabel="Checking"
+            doneLabel="Checked"
+            idle={<> <Check className="size-4" /> Check </>}
           />
         </div>
+
+        <AnimatePresence>
+          {feedback && (
+            <QuizFeedbackSheet
+              key={`feedback-${questionIndex}`}
+              feedback={feedback}
+              isLastQuestion={isLastQuestion}
+              saving={saving}
+              submitError={submitError}
+              onContinue={continueQuiz}
+            />
+          )}
+        </AnimatePresence>
       </PageFrame>
     </AppShell>
   );

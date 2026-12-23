@@ -1,7 +1,8 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  // Production Worker (memorisle.com). The dev site uses wrangler.dev.jsonc so
-  // a build can never deploy the wrong branch to the production Worker.
+  // Production Worker (memorisle.com). The dev site (dev.staging.memorisle.com)
+  // uses wrangler.dev.jsonc so a build can never deploy the wrong branch to
+  // the production Worker.
   "name": "memorisle",
   "main": "worker/index.js",
   "compatibility_date": "2026-12-14",

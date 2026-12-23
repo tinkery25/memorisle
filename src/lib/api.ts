@@ -4,6 +4,7 @@ import type {
   Island,
   IslandDetail,
   Quiz,
+  QuizAnswerCheckResult,
   QuizAttemptInput,
   QuizAttemptResult,
   ReviewDue,
@@ -97,6 +98,32 @@ export function generateZoneQuiz(zoneId: string) {
 
 export function createQuizAttempt(input: QuizAttemptInput) {
   return invoke<QuizAttemptResult>("quiz-attempts", { method: "POST", body: input });
+}
+
+/**
+ * Records the first selected option for this question on the server and
+ * returns whether it was right. Calling again for the same question returns
+ * the same recorded result, so the UI never has to trust a local answer key.
+ */
+export async function checkQuizAnswer(input: {
+  quizId: string;
+  questionIndex: number;
+  selectedOption: string;
+}): Promise<QuizAnswerCheckResult> {
+  if (!supabase) {
+    throw new Error("Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.");
+  }
+
+  const { data, error } = await supabase.rpc("check_quiz_answer", {
+    p_quiz_id: input.quizId,
+    p_question_index: input.questionIndex,
+    p_selected: input.selectedOption,
+  });
+  if (error) throw new Error(error.message || "Could not check that answer.");
+  if (!data || typeof data !== "object" || typeof (data as QuizAnswerCheckResult).isCorrect !== "boolean") {
+    throw new Error("Unexpected answer check response");
+  }
+  return data as QuizAnswerCheckResult;
 }
 
 export function getProfile() {

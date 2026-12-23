@@ -7,17 +7,18 @@ between dev and prod would mix real learner data and break CORS.
 
 | | Local | Dev | Production |
 | --- | --- | --- | --- |
-| Browser origin | `http://localhost:5173` | `https://dev.memorisle.com` | `https://memorisle.com` |
+| Browser origin | `http://localhost:5173` | `https://dev.staging.memorisle.com` | `https://memorisle.com` |
 | Git branch | your working branch | `dev` | `main` |
 | Supabase project | dev project (recommended) | `memorisle-dev` | `memorisle` |
 | Cloudflare Worker | - | `memorisle-dev` | `memorisle` |
-| `APP_ORIGIN` secret | `http://localhost:5173` | `https://dev.memorisle.com` | `https://memorisle.com` |
+| `APP_ORIGIN` secret | `http://localhost:5173` | `https://dev.staging.memorisle.com` | `https://memorisle.com` |
 
 Pick one canonical host per environment (the apex, without `www`) and redirect
-`www` to it at Cloudflare. `APP_ORIGIN` cannot list two origins, so a fixed dev
-host such as `dev.memorisle.com` belongs to the `memorisle-dev` Worker. The
-`memorisle.win` host is the older dev address; update `APP_ORIGIN` and the
-Supabase Auth URLs together whenever the dev host changes.
+`www` to it at Cloudflare. `APP_ORIGIN` cannot list two origins, so the fixed dev
+host `dev.staging.memorisle.com` belongs to the `memorisle-dev` Worker. The
+older `memorisle.win` and `dev.memorisle.com` hosts are retired; update
+`APP_ORIGIN`, the Google OAuth settings and the Supabase Auth URLs together
+whenever the dev host changes.
 
 ## Branches
 
@@ -40,7 +41,7 @@ git checkout dev
 
 Run migrations against the dev database first, verify, then run the same file
 against production. Never edit an applied migration; add the next numbered
-file. `supabase/migrations/` currently ends at `015_security_hardening_followup.sql`.
+file. `supabase/migrations/` currently ends at `016_quiz_answer_checks.sql` (re-runnable).
 
 Edge Functions are not deployed by a git push. Whenever anything under
 `supabase/functions/` changes, redeploy them (dev first, then production):
@@ -102,6 +103,7 @@ dev site before a session.
    - `supabase/migrations/013_fix_auth_trigger_email_reuse.sql`
    - `supabase/migrations/014_append_only_quiz_saves.sql`
    - `supabase/migrations/015_security_hardening_followup.sql`
+   - `supabase/migrations/016_quiz_answer_checks.sql`
 
    There is no seed step. The `documents` Storage bucket, RLS policies, auth
    trigger and RPCs are created by the migrations. Sign up on the dev site to
@@ -121,16 +123,18 @@ dev site before a session.
    email sends (Supabase enforces them). Do not enable CAPTCHA until the
    client sends a `captchaToken`.
 6. **Authentication -> URL Configuration**: Site URL
-   `https://dev.memorisle.com`, redirect URLs
-   `https://dev.memorisle.com/**` and `http://localhost:5173/**`.
+   `https://dev.staging.memorisle.com`, redirect URLs
+   `https://dev.staging.memorisle.com/**` and `http://localhost:5173/**`.
    Production uses `https://memorisle.com` and the same localhost entry.
    Google returns the authorization code to `/login` on the same origin, so
    both origins are already covered by the wildcard entries.
 7. **Continue with Google** (optional until the provider is ready): in Google
    Cloud Console create a Web application OAuth client and add
-   `https://dev.memorisle.com/login` (and `https://memorisle.com/login` for
-   production, `http://localhost:5173/login` for local work) to its
-   **Authorized redirect URIs**. Enable Google in
+   `https://dev.staging.memorisle.com/login` (and `https://memorisle.com/login`
+   for production, `http://localhost:5173/login` for local work) to its
+   **Authorized redirect URIs**. Add `https://dev.staging.memorisle.com` and
+   `https://memorisle.com` as **Authorized JavaScript origins** too (the app
+   derives the redirect URI from `window.location.origin`). Enable Google in
    **Authentication -> Providers -> Google** and paste the Client ID (and
    Secret). The sign-in runs on the app's own origin: `/login` redirects to
    Google with that redirect URI, the returned code goes to the public
@@ -141,13 +145,16 @@ dev site before a session.
    ```powershell
    npx supabase@latest link --project-ref <DEV_PROJECT_REF>
    npx supabase@latest secrets set GEMINI_API_KEY=<key> --project-ref <DEV_PROJECT_REF>
-   npx supabase@latest secrets set APP_ORIGIN=https://dev.memorisle.com --project-ref <DEV_PROJECT_REF>
+   npx supabase@latest secrets set APP_ORIGIN=https://dev.staging.memorisle.com --project-ref <DEV_PROJECT_REF>
    npx supabase@latest secrets set GOOGLE_CLIENT_ID=<client id> GOOGLE_CLIENT_SECRET=<client secret> --project-ref <DEV_PROJECT_REF>
    npx supabase@latest functions deploy --project-ref <DEV_PROJECT_REF>
    ```
-   Add `GOOGLE_ALLOWED_ORIGINS=<extra origin>,<another origin>` only when one
-   project must accept more origins than `APP_ORIGIN` (for example a preview
-   URL or localhost).
+   The Google Client ID/Secret and the dev Cloudflare
+   `VITE_GOOGLE_CLIENT_ID` must be the same Web OAuth client. Add
+   `GOOGLE_ALLOWED_ORIGINS=<extra origin>,<another origin>` only when one
+   project must accept more origins than `APP_ORIGIN` (for example
+   `http://localhost:5173` during local work). Redeploy the functions after
+   changing secrets.
 
 Local shell against the dev database:
 ```powershell
@@ -219,7 +226,7 @@ Create two projects from the same repository:
 | `VITE_SUPABASE_ANON_KEY` | prod publishable key | dev publishable key |
 | `VITE_GOOGLE_CLIENT_ID` | Google OAuth Web client ID (public) | same Web client ID |
 | `NOINDEX` | *(not set)* | `1` |
-| Custom domain | `memorisle.com` | `dev.memorisle.com` |
+| Custom domain | `memorisle.com` | `dev.staging.memorisle.com` |
 
 Notes that matter:
 
@@ -285,12 +292,13 @@ The current dashboard flow is **Workers & Pages -> Create -> Connect to Git**
 13. Supabase -> **Authentication -> URL Configuration**: Site URL
     `https://memorisle.com`, redirect URLs `https://memorisle.com/**` and
     `http://localhost:5173/**`. Repeat on the dev project with
-    `https://dev.memorisle.com`.
+    `https://dev.staging.memorisle.com` and
+    `https://dev.staging.memorisle.com/**`.
 14. Create the dev project the same way, but point it at the `dev` branch,
     name it `memorisle-dev`, use the dev Supabase values, add `NOINDEX=1`,
     change the deploy command to
     `npx wrangler deploy --config wrangler.dev.jsonc`, and attach
-    `dev.memorisle.com`.
+    `dev.staging.memorisle.com`.
 15. Smoke test both origins: `/`, `/about`, `/privacy`, `/terms`, `/login`,
     sign-in, upload a PDF, open an island, take a quiz, refresh `/app/reviews`
     directly, visit a nonsense path (the tired-Pippin 404), then check DevTools
@@ -322,10 +330,11 @@ Check the current branch first: `wrangler deploy` publishes whatever is in
 1. Apply new migrations to the dev database, and redeploy the Edge Functions
    when anything under `supabase/functions/` changed.
 2. Push to `dev`; wait for the dev Worker build.
-3. Verify on the dev origin: sign in, upload or open an island, take a quiz,
-   open **Reviews**, refill energy with gems, check the browser console for
-   CSP/CORS errors, and confirm the 404 page still appears on a nonsense path.
-   Also confirm only the four public pages are indexable.
+3. Verify on the dev origin (`https://dev.staging.memorisle.com`): sign in,
+   upload or open an island, take a quiz, open **Reviews**, refill energy with
+   gems, check the browser console for CSP/CORS errors, and confirm the 404
+   page still appears on a nonsense path. Also confirm only the four public
+   pages are indexable.
 4. Merge `dev` into `main`; apply the same migrations and function deploys to
    production.
 5. Wait for the production Worker build and repeat the smoke test on
@@ -423,6 +432,8 @@ changes behind a new migration and take a manual backup before risky ones.
   assets are free and unlimited, and custom domains and HTTPS cost nothing.
 - Supabase: two free projects fit the free plan. Database branching and
   point-in-time recovery are paid (Pro, about $25/month).
-- `memorisle.com`: annual registrar fee only, already paid. `memorisle.win` is
-  the legacy dev domain and is not required once `dev.memorisle.com` is live.
+- `memorisle.com`: annual registrar fee only, already paid. The older dev
+  domains `memorisle.win` and `dev.memorisle.com` are not used by the app any
+  more and can be cancelled once their Cloudflare records and OAuth entries
+  are removed.
 - Gemini: usage-based; dev testing consumes the same API key quota.

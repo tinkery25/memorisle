@@ -66,7 +66,11 @@ The client also ships a PWA manifest and a Workbox service worker (`vite-plugin-
 - `supabase/migrations/013_fix_auth_trigger_email_reuse.sql` - redefines `handle_new_memorisle_user` to delete an orphaned `public.users` row (left by a dashboard-deleted Auth user) before creating the new user/profile, so the same email can sign up again without hitting `users_email_key`.
 - `supabase/migrations/014_append_only_quiz_saves.sql` - `save_generated_quiz` no longer deletes existing quiz rows before inserting; each generation returns its own persisted id, concurrent quiz requests cannot invalidate each other, and `quiz_attempts` history is never cascaded away.
 - `supabase/migrations/015_security_hardening_followup.sql` - audit follow-ups: repeat/review attempts award no XP/gems and credit no study time (600s cap on credited seconds); `study_heatmap()` aggregates attempts in SQL; (zone, user, created_at) index on quizzes plus one-time retention cleanup; DB checks mirroring profile validation (goal range, extracted-text length, timezone trigger); trigger functions and TRUNCATE revoked from `authenticated`.
-- `supabase/functions/_shared/` — CORS, Gemini, auth (token claims), row mappers, quiz validation and pure learning aggregations (`learning.ts`).
+- `supabase/migrations/016_quiz_answer_checks.sql` - instant answer checks without answer-key leakage or farming: `quiz_answer_checks` (RLS select-own, writes only through the definer RPC; PK `(user_id, quiz_id, question_index)`), `check_quiz_answer(p_quiz_id, p_question_index, p_selected)` records the first selected option and returns `{ isCorrect, correctText, explanation? }` unchanged on repeat/probe calls, and `submit_quiz_attempt` scores recorded first answers (submitted answers only fill unchecked questions) and clears the rows when the attempt completes. Reward, energy and review/practice rules are untouched.
+- `src/lib/quiz-feedback.ts` (+ `quiz-feedback.test.ts`) - retry-once helper, haptic patterns, Web Audio blip schedules (<=150 ms), mute preference, Pippin reaction pose mapping and XP count-up easing.
+- `src/components/quiz-pippin.tsx` / `src/components/quiz-feedback-sheet.tsx` - persistent Pippin pose layers (mounted once, cross-faded, hidden Lotties paused) and the spring bottom sheet (green right / red wrong, shake on wrong, pop badge, correct answer + explanation, Continue).
+- `supabase/tests/016_quiz_answer_checks.test.sql` + `scripts/test-db.mjs` - Postgres function tests run by `npm run test:db` in a disposable Docker container.
+- `supabase/functions/_shared/` - CORS, Gemini, auth (token claims), row mappers, quiz validation and pure learning aggregations (`learning.ts`).
 - `scripts/cleanup-orphaned-storage.mjs` — report/delete uploads whose Auth user was deleted outside the app.
 
 ## 3. Data model
@@ -133,20 +137,34 @@ The quiz prompt reuses questions that already exist in the source. Past papers a
 - normalized `correctOption` indexes;
 - JSON or fenced-JSON responses only.
 
-`zone-quiz` validates stored JSON before returning it. `get_zone_quiz` ignores malformed stored quiz rows; `save_generated_quiz` appends a new quiz rather than deleting old ones, so a prepared quiz is never sent to a learner without a persisted row behind it and concurrent requests cannot invalidate each other. The browser shares one in-flight `zone-quiz` request per zone so duplicate mounts do not spend Gemini quota twice. The response carries only `id`, `prompt`, and `options`; both `correctOption` and `explanation` stay server-side because an explanation usually names the right answer. `quiz-attempts` validates the stored question shape again and computes correctness from stored options, ignoring any client-provided score or `isCorrect` value; if saving fails, the quiz page shows the error inline while keeping the selected answers so Finish session can be retried.
+`zone-quiz` validates stored JSON before returning it. `get_zone_quiz` ignores malformed stored quiz rows; `save_generated_quiz` appends a new quiz rather than deleting old ones, so a prepared quiz is never sent to a learner without a persisted row behind it and concurrent requests cannot invalidate each other. The browser shares one in-flight `zone-quiz` request per zone so duplicate mounts do not spend Gemini quota twice. The response carries only `id`, `prompt`, and `options`; both `correctOption` and `explanation` stay server-side because an explanation usually names the right answer.
 
-`quiz-attempts` passes only ordered question indexes and selected option text to `submit_quiz_attempt`. The RPC reads the stored options and correct indexes again, so direct client calls cannot choose their own score.
+`quiz-attempts` validates the stored question shape again and passes only ordered question indexes and selected option text to `submit_quiz_attempt`. The RPC reads the stored options and correct indexes again, so direct client calls cannot choose their own score. If saving fails, the quiz page keeps the feedback sheet, selection and answers on screen so Finish session can be retried; unlike `check_quiz_answer`, submit is not auto-retried because it awards XP/gems/energy and a blind retry after a dropped response could double-award them.
+
+### 5.1 Instant answer checks (migration 016)
+
+`check_quiz_answer(p_quiz_id, p_question_index, p_selected)` is the only way the browser learns correctness before submitting:
+
+- It locks the quiz row (`FOR UPDATE`), rejects quizzes that do not belong to `auth.uid()` with "Quiz was not found", validates the stored question and records the first selected option in `public.quiz_answer_checks` with PK `(user_id, quiz_id, question_index)`. The insert is `ON CONFLICT DO UPDATE` with a no-op assignment so concurrent calls still return the first stored option.
+- Repeat calls, including probes with every other option, return the recorded result `{ isCorrect, correctText, explanation? }` unchanged (an empty explanation is omitted). The correct answer and explanation are revealed only after a selection is recorded, so looking at feedback never helps a later check.
+- `quiz_answer_checks` has RLS enabled with a select-own policy; `authenticated` only has SELECT (no direct insert/update/delete). Rows cascade with the user or quiz.
+- `submit_quiz_attempt` scores each question from the recorded first answer when one exists and falls back to the submitted `selectedOption` only for questions never checked, so the review payload matches the score. The same function clears the quiz's recorded rows at the end of the completed attempt, so **Try again** / practice on the same quiz starts a fresh in-progress attempt. Review/practice rewards, XP, gem and energy rules are untouched; the `quiz_answer_checks_quiz_idx` index supports cascade and cleanup.
+- `src/lib/api.ts#checkQuizAnswer` invokes the RPC through PostgREST; `src/lib/quiz-feedback.ts#withSingleRetry` retries a transient failure once (300 ms) and skips permanent errors ("Quiz was not found", auth). The SQL test suite (`supabase/tests/016_quiz_answer_checks.test.sql`, run by `npm run test:db`) covers repeat calls, probing all options, submit consistency including overflow from unchecked questions, review/practice and perfect-first-attempt rewards, and RLS/ownership rejection for another user.
+
+**Client flow** (`src/pages/quiz.tsx`): select an option → **Check** (optimistic "Checking" state held for a 280 ms minimum beat, well under 400 ms on a fast connection) → the server records the first choice → a bottom sheet springs up green for right or red for wrong with the correct answer, explanation and **Continue**. Motion uses the shared `SPRINGS` (`snappy` for option/Pippin state, `bouncy` for the sheet, badge and combo, `gentle` fallback), a tiny shake on wrong, a pop badge on right, a spring progress bar (`memorisle-shell.tsx`), and a combo pill after two correct answers in a row. `QuizPippin` keeps every pose layer mounted (lightbulb while idle/checking, celebration on right, encourage on wrong, tired on a low finish) and only cross-fades opacity and pauses hidden Lotties. Haptics use `navigator.vibrate` (32 ms right, `[36, 56, 36]` wrong); optional Web Audio blips end within 150 ms and sit behind a persisted mute toggle (`memorisle:quiz-sound-muted`). After the last Continue, XP counts up with Pippin reacting to the score before the existing result screen. All motion branches respect `prefers-reduced-motion`; haptics, sounds and the network retry are not motion and stay active.
 
 ## 6. Option shuffling
 
 `src/lib/shuffle.ts` builds the version of a quiz a learner sees. The server's stored quiz is never mutated; `presentQuiz` maps each question through `shuffleQuestionOptions` and reorders its options. The answer key is not in the browser payload, so a shuffle cannot reveal or preserve a correct letter. A one-option question is left untouched.
 
-Scoring is unaffected: `src/pages/quiz.tsx` submits the selected option's text, and `submit_quiz_attempt` compares that text with the stored correct option text. Letter positions only exist in the browser, and correctness is revealed per question only in the post-submission `review` payload. `npm run test:unit` covers option completeness and the absence of any key on the presented question.
+Scoring is unaffected: `src/pages/quiz.tsx` sends the selected option's text to `check_quiz_answer` and later submits it, and `submit_quiz_attempt` compares the recorded (or, if never checked, submitted) text with the stored correct option text. Letter positions only exist in the browser. `npm run test:unit` covers option completeness, the absence of any key on the presented question, and the quiz-feedback helpers (retry, haptics, blip lengths, mute preference, pose mapping, count-up).
 
-Run the pure validation suite with Node:
+Run the Node function and unit suites, and the Postgres RPC tests (Docker required):
 
 ```powershell
 npm run test:functions
+npm run test:unit
+npm run test:db
 ```
 
 ## 6. Gamification rules
@@ -189,6 +207,7 @@ npm run preview        # serve dist/ on http://localhost:4173
 ```
 
 - Output: `dist/`
+- Sites: production (`main`) is `https://memorisle.com`; dev (`dev`, `wrangler.dev.jsonc`, `NOINDEX=1`) is `https://dev.staging.memorisle.com`
 - Runtime values: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_GOOGLE_CLIENT_ID` (public OAuth Web client ID; without it Continue with Google explains that the build is not configured)
 - Public HTML: `/`, `/about`, `/privacy`, `/terms` are prerendered; `/app*` and `/login` get the empty app shell from `worker/index.js`; unknown paths get the shell with a real 404
 - PWA: `dist/manifest.webmanifest`, `dist/sw.js`, `dist/registerSW.js` (assets precached, navigations always network)
@@ -208,12 +227,15 @@ npm run preview        # serve dist/ on http://localhost:4173
 11. Run `supabase/migrations/011_perf_indexes.sql` (indexes for the bulk zone/review reads).
 12. Run `supabase/migrations/012_energy_always_costs.sql` (every first attempt costs one energy, even a perfect score).
 13. Run `supabase/migrations/013_fix_auth_trigger_email_reuse.sql` (auth trigger clears a stale `public.users` row from an account previously deleted outside the app, so the same email can sign up again).
+14. Run `supabase/migrations/014_append_only_quiz_saves.sql` (quiz saves append a new row instead of deleting earlier quizzes).
+15. Run `supabase/migrations/015_security_hardening_followup.sql` (review/practice award no XP/gems; heatmap SQL; DB validation mirrors).
+16. Run `supabase/migrations/016_quiz_answer_checks.sql` (instant answer checks: `quiz_answer_checks` with RLS, `check_quiz_answer`, and recorded-first-answer scoring in `submit_quiz_attempt`; safe to re-run).
 14. Configure **Auth → Providers → Email**; turn **Confirm email off** so new emails receive the code on the first request, and enable email OTP (length 6) for the passwordless path.
 15. Set the Magic Link subject to `Your Memorisle sign-in code` and put `{{ .Token }}` in the **Magic Link** email template (paste `supabase/templates/magic-link.html`).
 16. Configure **Auth → Emails → SMTP** before inviting users outside the Supabase project. Do not use Microsoft 365 SMTP: GoTrue's Magic Link message is rejected by Exchange Online (`504` / `502 5.3.3`). Use a transactional provider.
 17. Keep the Site URL / redirect URLs pointed at the deployed origin for fallback links and confirmation emails.
 18. Set `GEMINI_API_KEY` and `APP_ORIGIN` as Edge Function secrets.
-19. For Google sign-in: create a Google **Web application** OAuth client with `https://memorisle.com/login` (and `http://localhost:5173/login` for local work) in its **Authorized redirect URIs**; enable the Google provider in Supabase with that client; then set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as Edge Function secrets (plus `GOOGLE_ALLOWED_ORIGINS` for any extra origins) and `VITE_GOOGLE_CLIENT_ID` (the same Client ID) in `.env.local` and in the Cloudflare Workers Builds variables. `supabase/config.jsonc` already declares `google-signin` with `verify_jwt = false`.
+19. For Google sign-in: create a Google **Web application** OAuth client with `https://memorisle.com/login`, `https://dev.staging.memorisle.com/login` (and `http://localhost:5173/login` for local work) in its **Authorized redirect URIs** and the matching origins as **Authorized JavaScript origins**; enable the Google provider in Supabase with that client; then set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as Edge Function secrets (plus `GOOGLE_ALLOWED_ORIGINS` for any extra origins) and `VITE_GOOGLE_CLIENT_ID` (the same Client ID) in `.env.local` and in the Cloudflare Workers Builds variables (`memorisle` and `memorisle-dev`). The dev Edge Function environment must also use `APP_ORIGIN=https://dev.staging.memorisle.com`. `supabase/config.jsonc` already declares `google-signin` with `verify_jwt = false`.
 20. Deploy all top-level directories under `supabase/functions/` (this includes `google-signin`).
 
 ## 9. Security and operations
@@ -235,11 +257,13 @@ npm run preview        # serve dist/ on http://localhost:4173
 
 ```powershell
 npm run typecheck
+npm run test:unit        # 47 Node unit tests (shuffle, motion, quiz feedback helpers, reviews, energy, uploads, explorer)
 npm run test:functions   # 14 deterministic function tests (quiz validation + dashboard aggregation)
-npm run test:e2e         # Playwright smoke tests (install browsers first)
+npm run test:db          # Postgres function tests: applies migrations, re-applies 016 twice, checks repeat/probe/submit/RLS (Docker)
+npm run test:e2e         # Playwright: 40 passed + 2 Google client-ID skips across desktop + mobile projects
 ```
 
-Install the browser once with `npx playwright install chromium`. The Playwright suite has 26 tests on desktop and mobile, including the unified email entry, the mocked email-code verification for new (onboarding) and returning (dashboard) accounts, the Google callback error paths (cancelled, unmatched state) and the full Google authorization-code flow with Google, the `google-signin` function and the token endpoint mocked. That last test and the "no client ID" test read `VITE_GOOGLE_CLIENT_ID` from the shell or `.env.local` and skip the one that does not apply. The `google-signin` handler itself was exercised locally with Deno against a stubbed Google token endpoint (origin, shape, claims, nonce and exchange errors).
+Install the browser once with `npx playwright install chromium`. The Playwright suite has 20 tests per project on desktop and mobile: the public entry points, the unified email entry, the mocked email-code verification for new (onboarding) and returning (dashboard) accounts, the Google callback error paths (cancelled, unmatched state) and the full Google authorization-code flow with Google, the `google-signin` function and the token endpoint mocked, plus `tests/quiz-feedback.spec.ts` at 390x844 (one right and one wrong answer through the feedback sheet, combo, XP count-up and result screen; one network-failure path with a single automatic retry, clear error and preserved selection). The two Google client-ID tests read `VITE_GOOGLE_CLIENT_ID` from the shell or `.env.local` and skip the one that does not apply. `tests/quiz-feedback.spec.ts` records video for every run; acceptance screenshots/videos at 390x844 live in `reference/acceptance/quiz-feedback/` (kept untracked like the other reference artifacts). The `google-signin` handler itself was exercised locally with Deno against a stubbed Google token endpoint (origin, shape, claims, nonce and exchange errors).
 
 Vite splits stable dependency groups into React/router, TanStack Query, Framer Motion, and icon chunks. Route pages are lazy-loaded so login and dashboard do not eagerly download upload, review, quiz, island, and profile screens.
 

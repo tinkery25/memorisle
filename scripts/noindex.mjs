@@ -1,7 +1,7 @@
 /**
  * Marks a build as non-indexable when NOINDEX=1.
  *
- * The dev deployment (dev.memorisle.com / memorisle.win) shares this repository
+ * The dev deployment (dev.staging.memorisle.com) shares this repository
  * with production, so the flag lives in the Cloudflare project's build
  * variables rather than in the source. Three signals are written, because each
  * covers a different crawler path:
