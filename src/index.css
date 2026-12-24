@@ -617,6 +617,11 @@
   image-rendering: auto;
 }
 
+.pose-atlas-canvas {
+  display: block;
+  image-rendering: auto;
+}
+
 
 /* The 404 scene: a dotted chart, a dashed trail and a wandering compass. */
 .lost-grid {

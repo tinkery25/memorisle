@@ -12,7 +12,7 @@ export const QUIZ_SOUND_MUTED_KEY = 'memorisle:quiz-sound-muted';
 export const FEEDBACK_TONE_MAX_MS = 150;
 
 export type FeedbackSound = 'correct' | 'wrong';
-export type QuizReactionPose = 'lightbulb' | 'celebration' | 'encourage' | 'tired';
+export type QuizReactionPose = 'idle' | 'lightbulb' | 'celebration' | 'encourage' | 'tired';
 export type CheckStatus = 'idle' | 'checking' | 'correct' | 'wrong';
 
 export type ToneStep = {
@@ -132,10 +132,20 @@ function getAudioContext(): AudioContext | null {
   }
 }
 
-/** Create/resume the AudioContext inside the Check click so iOS can play later. */
+/** Create the AudioContext inside the Check click so iOS can play later. */
 export function primeFeedbackAudio(): void {
   const context = getAudioContext();
   if (context && context.state === 'suspended') {
+    void context.resume().catch(() => undefined);
+  }
+}
+
+/** Warm the AudioContext during idle after the quiz mounts, so the first Check does not pay init cost. */
+export function warmFeedbackAudio(): void {
+  const context = getAudioContext();
+  if (context && context.state === 'suspended') {
+    // Initialises the audio backend as far as autoplay policy allows; the
+    // Check click only has to resume an already-warm context.
     void context.resume().catch(() => undefined);
   }
 }
@@ -200,7 +210,7 @@ export function writeSoundMuted(muted: boolean, storage: WritableStorage | undef
 export function feedbackReactionPose(status: CheckStatus): QuizReactionPose {
   if (status === 'correct') return 'celebration';
   if (status === 'wrong') return 'encourage';
-  return 'lightbulb';
+  return 'idle';
 }
 
 export function resultReactionPose(percentage: number): QuizReactionPose {

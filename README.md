@@ -206,7 +206,7 @@ Answer options are shuffled every time a quiz is shown. The answer key stays on 
 - **Gems can refill energy.** If you are below 5 energy, **Refill to full** on the profile page or in the sidebar spends 40 gems. It can be used once per local day and is refused by the server when you are already full, short on gems, or have already refilled today.
 - **Streak freezes are real.** Buy one for 50 gems on the profile page (hold up to two). If you miss a single day, it is spent automatically and your streak continues; longer gaps still reset.
 - **Three daily quests** pay gems: finish a quiz, score 80%+, and clear a review. Claim them from the dashboard.
-- **Instant per-question feedback.** Pick an option and press **Check**: the button shows an optimistic "Checking" state, then a bottom sheet springs up green for right or red for wrong with the correct answer and explanation. Pippin reacts with the existing poses (lightbulb while thinking, celebration on right, encourage on wrong, tired on a low finish) without remounting; there are optional Web Audio blips behind a mute toggle, haptics on supported phones, a spring progress bar, a combo pill after two correct answers in a row, and an XP count-up before the result screen. First answers are recorded server-side, so probing options cannot improve the score.
+- **Instant per-question feedback.** Pick an option and press **Check**: the button shows an optimistic "Checking" state, then a bottom sheet springs up green for right or red for wrong with the correct answer and explanation. Pippin reacts with existing poses (idle while thinking, celebration on right, encourage with a warm code-drawn glow on wrong then springs back to idle, tired on a low finish) without remounting; idle/celebration/encourage draw from shared-anchor WebP pose atlases (`npm run atlas:pippin`, 10 fps, one shared ticker), while the other poses stay on Lottie. There are optional Web Audio blips behind a mute toggle, haptics on supported phones, a spring progress bar, a combo pill after two correct answers in a row, and an XP count-up before the result screen. First answers are recorded server-side, so probing options cannot improve the score.
 - **Every finished quiz ends in a celebration** with accuracy, best combo, level-up and streak banners.
 
 Digital PDFs are read in the browser, so a 200-page textbook uploads without sending the whole file to Gemini. Scanned PDFs are rendered page by page in the browser and read by the vision model, so image-only PDFs work too. Use **Sign out** in the sidebar or on the profile page; **Delete account** at the bottom of the profile removes your islands, attempts and uploaded documents.
@@ -291,9 +291,10 @@ Everything is inline SVG (`src/components/island-art.tsx`), so there are no imag
 | `npm run preview` | Serve `dist/` on port 4173 |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run test:functions` | 14 deterministic function tests: quiz validation, dashboard aggregation (Node test runner) |
+| `npm run atlas:pippin` | Rebuild Pippin pose atlases + `src/lib/pose-atlas.ts` from `scripts/pippin-atlas/clips/*.json` (Python 3 + Pillow/numpy + ffmpeg or imageio-ffmpeg); add a clip with a new JSON config |
 | `npm run test:db` | Postgres function tests for migrations 016/017 (repeat calls, option probing, submit consistency, RLS, six-hour attempt window; applies migrations and re-applies the newest twice in a disposable Docker container) |
-| `npm run test:unit` | Node unit tests: answer shuffling, motion helpers, quiz feedback retry/haptics/sound/mute/pose helpers, reviews, energy, uploads, explorer engine |
-| `npm run test:e2e` | Playwright smoke + quiz feedback tests (`npx playwright install chromium` once); `tests/quiz-feedback.spec.ts` records at 390x844 |
+| `npm run test:unit` | Node unit tests: answer shuffling, motion helpers, quiz feedback helpers, pose frame math + shared ticker, reviews, energy, uploads, explorer engine |
+| `npm run test:e2e` | Playwright smoke + quiz feedback + pose atlas tests (`npx playwright install chromium` once); pose atlas suite runs at 390x844 and desktop |
 
 ---
 

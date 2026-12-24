@@ -1,0 +1,18 @@
+{
+  "pose": "idle",
+  "source": "assets/source-clips/idle.gif",
+  "output": "public/pippin/poses/idle.webp",
+  "posterOutput": "public/pippin/poses/idle-poster.webp",
+  "mode": "loop",
+  "fps": 10,
+  "posterFrame": 0,
+  "maxDisplayHeight": 112,
+  "matte": {
+    "kind": "soft",
+    "noiseFloor": 36,
+    "fullDistance": 120,
+    "despill": "green"
+  },
+  "featherTopPx": 0,
+  "webp": { "quality": 72, "method": 4, "minQuality": 52, "maxBytes": 307200 }
+}

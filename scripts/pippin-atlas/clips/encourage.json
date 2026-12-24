@@ -1,0 +1,18 @@
+{
+  "pose": "encourage",
+  "source": "assets/source-clips/wrong-answer.gif",
+  "output": "public/pippin/poses/encourage.webp",
+  "posterOutput": "public/pippin/poses/encourage-poster.webp",
+  "mode": "once",
+  "fps": 10,
+  "posterFrame": 14,
+  "maxDisplayHeight": 156,
+  "matte": {
+    "kind": "hard-subject",
+    "backgroundThreshold": 120,
+    "despill": "magenta-edge"
+  },
+  "featherTopPx": 0,
+  "codeGlow": "warm",
+  "webp": { "quality": 72, "method": 4, "minQuality": 52, "maxBytes": 307200 }
+}

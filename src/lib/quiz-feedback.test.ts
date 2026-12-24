@@ -129,8 +129,8 @@ test('mute preference round-trips and tolerates blocked storage', () => {
 });
 
 test('Pippin poses map feedback and final score to existing poses', () => {
-  assert.equal(feedbackReactionPose('idle'), 'lightbulb');
-  assert.equal(feedbackReactionPose('checking'), 'lightbulb');
+  assert.equal(feedbackReactionPose('idle'), 'idle');
+  assert.equal(feedbackReactionPose('checking'), 'idle');
   assert.equal(feedbackReactionPose('correct'), 'celebration');
   assert.equal(feedbackReactionPose('wrong'), 'encourage');
   assert.equal(resultReactionPose(90), 'celebration');

@@ -1,0 +1,26 @@
+{
+  "source": { "width": 640, "height": 360 },
+  "referenceClip": "idle",
+  "reference": {
+    "hatBrimWidth": 168.25,
+    "feetBaselineY": 332.0,
+    "torsoCenterX": 320.5,
+    "hatBrimCenterX": 318.62,
+    "topY": 59
+  },
+  "measure": {
+    "maskThreshold": 70,
+    "cornerPatch": 8,
+    "hatBandFromTop": [45, 80],
+    "torsoBandAboveFeet": [125, 75]
+  },
+  "viewport": {
+    "x": 120.0,
+    "y": -26.0,
+    "w": 416.0,
+    "h": 366.0,
+    "anchorX": 320.5,
+    "anchorY": 332.0,
+    "note": "Shared normalized idle-frame space (640x360 source units). Anchor = torso centre x, feet baseline y."
+  }
+}

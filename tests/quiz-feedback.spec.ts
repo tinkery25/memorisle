@@ -279,7 +279,7 @@ test('quiz answer feedback: right then wrong, combo, XP count-up and result at 3
   await page.goto(`/app/quiz/${ZONE_ID}`);
   await expect(page.getByTestId('text-question-q-1')).toBeVisible();
   await expect(page.getByTestId('text-quiz-progress')).toHaveText('0%');
-  await expect(page.getByTestId('quiz-pippin')).toHaveAttribute('data-pose', 'lightbulb');
+  await expect(page.getByTestId('quiz-pippin')).toHaveAttribute('data-pose', 'idle');
 
   const checkButton = page.getByTestId('button-check-answer');
   const sheet = page.getByTestId('quiz-feedback-sheet');

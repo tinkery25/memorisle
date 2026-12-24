@@ -55,7 +55,7 @@ export function QuizFeedbackSheet({
           data-testid="quiz-feedback-card"
           animate={correct || reducedMotion ? { x: 0 } : { x: [0, -8, 8, -5, 5, 0] }}
           transition={correct || reducedMotion ? { duration: 0 } : { duration: 0.36, ease: 'easeInOut' }}
-          className={`overflow-hidden rounded-[26px] border-2 bg-card shadow-[0_18px_44px_rgba(24,36,30,.24)] ${
+          className={`overflow-hidden rounded-[26px] border-2 bg-card shadow-[0_10px_24px_rgba(24,36,30,.24)] ${
             correct ? 'border-emerald-700' : 'border-red-700'
           }`}
         >

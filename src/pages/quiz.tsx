@@ -34,6 +34,7 @@ import {
   resultReactionPose,
   triggerHaptic,
   wait,
+  warmFeedbackAudio,
   withSingleRetry,
   writeSoundMuted,
 } from '@/lib/quiz-feedback';
@@ -199,6 +200,22 @@ export default function QuizPage() {
 
   useEffect(() => () => {
     runToken.current += 1;
+  }, []);
+
+  // AudioContext construction can be expensive on some devices/headless
+  // audio stacks; warm it while idle after the quiz paints so Check stays
+  // instant (the click only resumes an existing context).
+  useEffect(() => {
+    const idleWindow = window as typeof window & {
+      requestIdleCallback?: (callback: () => void, options?: { timeout?: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof idleWindow.requestIdleCallback === 'function') {
+      const id = idleWindow.requestIdleCallback(() => warmFeedbackAudio(), { timeout: 1200 });
+      return () => idleWindow.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(() => warmFeedbackAudio(), 500);
+    return () => window.clearTimeout(timer);
   }, []);
 
   if (zone.isError) return <AppShell><PageFrame><ErrorState detail={errorMessage(zone.error)} onRetry={() => zone.refetch()} /></PageFrame></AppShell>;
@@ -406,8 +423,8 @@ export default function QuizPage() {
     setLockedSelection(chosenIndex);
     setCheckError('');
     // Create/resume the AudioContext inside the click gesture so the short
-    // blip can play as soon as the server answers.
-    primeFeedbackAudio();
+    // blip can play as soon as the server answers (not needed while muted).
+    if (!soundMutedRef.current) primeFeedbackAudio();
     const startedAtMs = performance.now();
 
     try {

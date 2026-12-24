@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ExplorerIdle, ExplorerLoop } from '@/components/explorer';
+import { PoseSprite } from '@/components/pose-sprite';
+import { getPoseAtlas } from '@/lib/pose-atlas';
 import { useReducedMotion } from '@/lib/use-reduced-motion';
 
 /**
@@ -19,6 +21,7 @@ import { useReducedMotion } from '@/lib/use-reduced-motion';
  */
 
 export type PandaPose =
+  | 'idle'
   | 'welcome'
   | 'explorer'
   | 'study'
@@ -31,6 +34,7 @@ export type PandaPose =
 export type RedPandaPose = PandaPose | 'rest' | 'walk' | 'dance' | 'cheer' | 'lost';
 
 const POSE_ART: Record<RedPandaPose, PandaPose> = {
+  idle: 'idle',
   welcome: 'welcome',
   rest: 'welcome',
   explorer: 'explorer',
@@ -47,6 +51,7 @@ const POSE_ART: Record<RedPandaPose, PandaPose> = {
 };
 
 const POSE_ALT: Record<PandaPose, string> = {
+  idle: 'Pippin the red panda standing by',
   welcome: 'Pippin the red panda waving hello',
   explorer: 'Pippin the red panda exploring',
   study: 'Pippin the red panda studying',
@@ -59,6 +64,7 @@ const POSE_ALT: Record<PandaPose, string> = {
 
 /** Native aspect (w/h) of each pose's Lottie composition (art + 6% margin). */
 const POSE_ASPECT: Record<PandaPose, number> = {
+  idle: 416 / 366,
   welcome: 520 / 535,
   explorer: 482 / 206, // explorer canvas aspect (see src/lib/explorer-atlas.ts)
   study: 531 / 533,
@@ -105,6 +111,7 @@ export function RedPanda({
   motion,
   speed = 1,
   active = true,
+  onDone,
 }: {
   pose?: RedPandaPose;
   className?: string;
@@ -115,8 +122,12 @@ export function RedPanda({
   speed?: number;
   /** Pause/resume a mounted Lottie pose without destroying or refetching it. */
   active?: boolean;
+  /** Once atlas poses: called after the final frame's full duration (holds last frame). */
+  onDone?: () => void;
 }) {
   const art = POSE_ART[pose];
+  const atlas = getPoseAtlas(art);
+  const isAtlas = Boolean(atlas);
   const text = label ?? POSE_ALT[art];
   const reducedMotion = useReducedMotion();
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -130,7 +141,7 @@ export function RedPanda({
   const stillSrc = `/pippin/${art}.webp`;
 
   useEffect(() => {
-    if (isExplorer || reducedMotion || !hostRef.current) return undefined;
+    if (isExplorer || isAtlas || reducedMotion || !hostRef.current) return undefined;
     let destroyed = false;
     let animation: LottieAnimation | null = null;
     setReady(false);
@@ -170,17 +181,17 @@ export function RedPanda({
     // Keyed on the animation identity so pose/speed changes rebuild the
     // player instead of leaving a blank container.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isExplorer, reducedMotion, lottiePath, speed]);
+  }, [isExplorer, isAtlas, reducedMotion, lottiePath, speed]);
 
   // Pause hidden poses in a cross-fade instead of restarting them: play()
   // resumes from the current frame, and the animation is never rebuilt.
   useEffect(() => {
-    if (isExplorer || reducedMotion) return;
+    if (isExplorer || isAtlas || reducedMotion) return;
     const animation = animationRef.current;
     if (!animation) return;
     if (active) animation.play();
     else animation.pause();
-  }, [active, isExplorer, reducedMotion, ready]);
+  }, [active, isExplorer, isAtlas, reducedMotion, ready]);
 
   if (isExplorer) {
     // The explorer canvas renders its own poster until the atlas is decoded;
@@ -189,6 +200,22 @@ export function RedPanda({
       <ExplorerLoop className={className} label={label} speedScale={speed} />
     ) : (
       <ExplorerIdle className={className} label={label} speedScale={speed} />
+    );
+  }
+
+  if (atlas) {
+    // Atlases (idle, celebration, encourage in batch 1) are shared-anchor
+    // WebP frame sheets; PoseSprite handles reduced motion (poster frame).
+    return (
+      <PoseSprite
+        key={atlas.pose}
+        atlas={atlas}
+        className={className}
+        label={label ? text : undefined}
+        active={active}
+        speed={speed}
+        onDone={onDone}
+      />
     );
   }
 
