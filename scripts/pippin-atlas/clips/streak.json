@@ -1,0 +1,21 @@
+{
+  "pose": "streak",
+  "source": "assets/source-clips/streak.gif",
+  "output": "public/pippin/poses/streak.webp",
+  "posterOutput": "public/pippin/poses/streak-poster.webp",
+  "mode": "loop",
+  "role": "ambient",
+  "fps": 10,
+  "posterFrame": 15,
+  "maxDisplayHeight": 144,
+  "pingPong": false,
+  "crossFadeFrames": 2,
+  "matte": {
+    "kind": "soft",
+    "noiseFloor": 36,
+    "fullDistance": 120,
+    "despill": "green"
+  },
+  "featherTopPx": 0,
+  "webp": { "quality": 72, "method": 4, "minQuality": 52, "alphaQuality": 75, "maxBytes": 307200 }
+}

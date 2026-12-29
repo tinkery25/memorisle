@@ -101,7 +101,7 @@ function pointAtDistance(samples: WalkPoint[], cumulative: number[], distance: n
 
 /**
  * The panda crossing the island map as ONE mounted actor with three
- * cross-faded pose layers (gallop canvas, welcome Lottie, celebration Lottie)
+ * cross-faded pose layers (gallop canvas, welcome atlas, celebration atlas)
  * — no art is unmounted or hard-swapped mid-walk.
  *
  * Horizontal trails: the drawn gallop clip runs at a gait-paced speed with

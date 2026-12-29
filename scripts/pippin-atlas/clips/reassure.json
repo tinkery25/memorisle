@@ -1,9 +1,10 @@
 {
-  "pose": "encourage",
+  "pose": "reassure",
   "source": "assets/source-clips/wrong-answer.gif",
-  "output": "public/pippin/poses/encourage.webp",
-  "posterOutput": "public/pippin/poses/encourage-poster.webp",
+  "output": "public/pippin/poses/reassure.webp",
+  "posterOutput": "public/pippin/poses/reassure-poster.webp",
   "mode": "once",
+  "role": "reaction",
   "fps": 10,
   "posterFrame": 14,
   "maxDisplayHeight": 156,

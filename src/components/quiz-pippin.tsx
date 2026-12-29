@@ -7,23 +7,25 @@ import type { QuizReactionPose } from '@/lib/quiz-feedback';
 import { useReducedMotion } from '@/lib/use-reduced-motion';
 
 const REST_POSE: QuizReactionPose = 'idle';
-const ATLAS_POSES: QuizReactionPose[] = ['idle', 'celebration', 'encourage'];
+const ATLAS_POSES: QuizReactionPose[] = ['idle', 'lightbulb', 'celebration', 'reassure', 'tired'];
 
 const POSE_LABEL: Record<QuizReactionPose, string> = {
   idle: 'Pippin the red panda standing by',
   lightbulb: 'Pippin the red panda with a lightbulb idea',
   celebration: 'Pippin the red panda celebrating',
-  encourage: 'Pippin the red panda holding a keep going banner',
+  reassure: 'Pippin the red panda giving a gentle shrug',
   tired: 'Pippin the red panda tired, asleep on books',
 };
 
 /**
  * One persistent Pippin actor for the quiz. Every pose Pippin has shown stays
  * mounted; changing the pose prop only cross-fades opacity/scale and pauses
- * or resumes the hidden layers. The new idle/celebration/encourage atlases are
- * preloaded once for the quiz, right plays celebration (once, holds), wrong
- * plays encourage (once) with its code-drawn warm glow and springs back to
- * the resting idle pose when the clip finishes.
+ * or resumes the hidden layers. All five quiz atlases (idle, lightbulb,
+ * celebration, reassure, tired) are preloaded once for the quiz. Checking
+ * plays lightbulb (a once thinking reaction); right plays celebration (once,
+ * holds); wrong plays reassure (once) with its code-drawn warm glow and
+ * springs back to the resting idle pose when the clip finishes. Tired loops
+ * on the low-score result screen. Layers are never remounted.
  */
 export function QuizPippin({ pose, className = '' }: { pose: QuizReactionPose; className?: string }) {
   const reducedMotion = useReducedMotion();
@@ -35,8 +37,8 @@ export function QuizPippin({ pose, className = '' }: { pose: QuizReactionPose; c
     setDisplayPose(pose);
   }, [pose]);
 
-  // Lazy-load the three atlas poses when a quiz mounts so pose swaps never
-  // wait on a fetch or flash a previous still.
+  // Lazy-load the quiz atlases when a quiz mounts so pose swaps never wait
+  // on a fetch or flash a previous still.
   useEffect(() => {
     void preloadPoseAtlases(ATLAS_POSES);
   }, []);
@@ -58,11 +60,12 @@ export function QuizPippin({ pose, className = '' }: { pose: QuizReactionPose; c
     });
   }, [pose, displayPose]);
 
-  // Wrong-answer encourage plays once, holds its last frame and calls onDone;
-  // spring back to the resting idle pose while the feedback sheet is open.
+  // Wrong-answer reassure and checking lightbulb play once, hold their last
+  // frame and call onDone; spring back to the resting idle pose while the
+  // feedback sheet / check stays on screen. Celebration holds its final frame.
   const handleLayerDone = useCallback((finishedPose: QuizReactionPose) => {
-    if (finishedPose !== 'encourage') return;
-    setDisplayPose((current) => (current === 'encourage' ? REST_POSE : current));
+    if (finishedPose !== 'reassure' && finishedPose !== 'lightbulb') return;
+    setDisplayPose((current) => (current === finishedPose ? REST_POSE : current));
   }, []);
 
   return (
@@ -90,7 +93,7 @@ export function QuizPippin({ pose, className = '' }: { pose: QuizReactionPose; c
             <RedPanda
               pose={layer}
               active={active}
-              onDone={layer === 'encourage' ? () => handleLayerDone(layer) : undefined}
+              onDone={layer === 'reassure' || layer === 'lightbulb' ? () => handleLayerDone(layer) : undefined}
               className="h-full w-auto"
             />
           </motion.div>

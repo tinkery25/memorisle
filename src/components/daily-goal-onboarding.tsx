@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, CalendarClock, Sparkles, UserRound } from 'lucid
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useUpdateProfile } from '@/hooks/use-memorisle';
 import { ForgeActionButton, useForgePhase } from '@/components/forge-action-button';
-import { RedPanda, type PandaPose } from '@/components/red-panda';
+import { RedPanda, type RedPandaPose } from '@/components/red-panda';
 import { errorMessage } from '@/components/states';
 import { cleanDisplayName, initialsFor } from '@/lib/names';
 import { SPRINGS } from '@/lib/motion';
@@ -34,11 +34,13 @@ const STEP_COUNT: Partial<Record<Step, number>> = {
   ready: 4,
 };
 
-const STEP_POSE: Record<Step, PandaPose> = {
+const STEP_POSE: Record<Step, RedPandaPose> = {
   intro: 'explorer',
   name: 'welcome',
   goal: 'study',
-  reminder: 'encourage',
+  // The 156px desktop slot is covered by the batch-2 welcome atlas (2×156px
+  // canvas before any budget scaling); the reminder step reuses it.
+  reminder: 'welcome',
   ready: 'celebration',
 };
 
@@ -247,7 +249,7 @@ export function DailyGoalOnboarding({
 
           {/* ONE persistent Pippin actor for the whole onboarding flow. Every
               step's pose stays mounted; only opacity/scale cross-fade and
-              hidden Lottie loops pause. Nothing remounts between steps. */}
+              hidden pose layers pause. Nothing remounts between steps. */}
           <div className="relative mt-3 h-[132px] w-full sm:h-[156px]" aria-hidden>
             {STEP_ORDER.map((layerStep) => {
               const layerActive = layerStep === step;

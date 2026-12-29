@@ -105,8 +105,7 @@ export function SessionWelcome({
             ))}
           </svg>
           {/* Pippin waits at the end of the route: on fire with a live
-              streak, exploring when reviews are due, holding the banner
-              otherwise. */}
+              streak, exploring when reviews are due, standing by otherwise. */}
           <motion.div
             initial={reducedMotion ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
@@ -115,7 +114,7 @@ export function SessionWelcome({
             aria-hidden
           >
             <RedPanda
-              pose={profile.currentStreak > 1 ? 'streak' : reviewsDue > 0 ? 'explorer' : 'encourage'}
+              pose={profile.currentStreak > 1 ? 'streak' : reviewsDue > 0 ? 'explorer' : 'idle'}
               className="w-full drop-shadow-[0_8px_12px_rgba(34,47,42,.16)]"
             />
           </motion.div>

@@ -128,7 +128,15 @@ def _run_containing(row: np.ndarray, x: int) -> tuple[int, int] | None:
 
 
 def measure_frame0(frame0: np.ndarray, key: np.ndarray, measure: dict[str, Any]) -> dict[str, float]:
-    """Measure hat-brim width / feet baseline / torso centre on frame 0."""
+    """Measure hat-brim width / feet baseline / torso centre on frame 0.
+
+    The hat brim is the foreground run crossing the frame's horizontal centre in
+    the hat band, so a raised paw/flame separated from the head cannot widen the
+    measurement. The torso centre ignores rows where an arm held out from the
+    body merges the central run wider than the hat brim (e.g. streak's flame
+    arm); rows near the feet are always kept so hip/tail overlaps do not shift
+    batch-1 measurements.
+    """
     f = frame0.astype(np.float64)
     distance = np.sqrt(((f - key) ** 2).sum(axis=2))
     mask = distance > float(measure.get("maskThreshold", 70))
@@ -139,12 +147,13 @@ def measure_frame0(frame0: np.ndarray, key: np.ndarray, measure: dict[str, Any])
     bottom = int(ys.max())
 
     hat_lo, hat_hi = measure.get("hatBandFromTop", [45, 80])
+    center_x = mask.shape[1] // 2
     hat_rows: list[tuple[int, int, int, int]] = []
     for y in range(top + int(hat_lo), top + int(hat_hi) + 1):
         if 0 <= y < mask.shape[0]:
-            row_xs = np.where(mask[y])[0]
-            if len(row_xs):
-                start, end = int(row_xs.min()), int(row_xs.max())
+            run = _run_containing(mask[y], center_x)
+            if run:
+                start, end = run
                 hat_rows.append((end - start + 1, y, start, end))
     if not hat_rows:
         raise RuntimeError("hat-brim band has no foreground pixels")
@@ -154,12 +163,22 @@ def measure_frame0(frame0: np.ndarray, key: np.ndarray, measure: dict[str, Any])
     hat_center = float(np.mean([(row[2] + row[3]) / 2 for row in near]))
 
     torso_lo, torso_hi = measure.get("torsoBandAboveFeet", [125, 75])
+    arm_cutoff = int(measure.get("torsoArmCutoffAboveFeet", 90))
     mids: list[float] = []
+    unfiltered_mids: list[float] = []
     for y in range(bottom - int(torso_lo), bottom - int(torso_hi) + 1):
         if 0 <= y < mask.shape[0]:
             run = _run_containing(mask[y], int(round(hat_center)))
             if run:
-                mids.append((run[0] + run[1]) / 2)
+                midpoint = (run[0] + run[1]) / 2
+                unfiltered_mids.append(midpoint)
+                run_width = run[1] - run[0] + 1
+                above_feet = bottom - y
+                if above_feet > arm_cutoff and run_width > hat_width:
+                    continue
+                mids.append(midpoint)
+    if not mids:
+        mids = unfiltered_mids
     if not mids:
         raise RuntimeError("torso band has no foreground pixels")
     torso_center = float(np.median(mids))

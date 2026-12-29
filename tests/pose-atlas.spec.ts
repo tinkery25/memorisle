@@ -2,13 +2,20 @@ import { expect, test, type Page } from '@playwright/test';
 
 // Long-task sampling shouldn't compete with Playwright's failure-only video encoder.
 test.use({ video: 'off' });
+// This spec sets 390x844 and 1280x900 explicitly, so the mobile-chrome device
+// project would only repeat the same viewports; run it once in chromium.
+test.skip(({ isMobile }) => Boolean(isMobile), 'pose atlas spec sets explicit mobile and desktop viewports');
 
 /**
- * Pose-atlas acceptance (batch 1) at 390x844 and desktop:
+ * Pose-atlas acceptance (batches 1 and 2) at 390x844 and desktop:
  * - exactly one pose visible at a time after each swap,
- * - 0 long tasks while switching idle -> celebration -> idle and playing encourage,
- * - body anchor moves at most 1 px across idle -> celebration -> idle,
- * - quiz wrong answer: encourage plays with code glow, finishes, returns to idle.
+ * - 0 long tasks while switching idle -> lightbulb -> celebration -> idle and
+ *   playing reassure,
+ * - body anchor moves at most 1 px across idle/lightbulb/celebration/reassure,
+ * - lightbulb plays once, holds its last frame, returns to idle rest on onDone,
+ * - quiz wrong answer: reassure plays with code glow, finishes, returns to idle,
+ * - every ambient screen (welcome-back idle/streak, onboarding welcome/study,
+ *   404 tired) still animates after 10 seconds.
  */
 
 const USER_ID = '00000000-0000-4000-8000-000000000001';
@@ -120,7 +127,9 @@ function optionByText(page: Page, text: string) {
   return page.locator('[data-testid^="button-option-"]').filter({ hasText: text });
 }
 
-async function setupQuizApp(page: Page) {
+async function setupQuizApp(page: Page, profile = PROFILE, options: { checkDelayMs?: number } = {}) {
+  const dashboard = { ...DASHBOARD, profile };
+  let checkRequests = 0;
   await page.route('https://js.hcaptcha.com/**', (route) =>
     route.fulfill({
       status: 200,
@@ -141,8 +150,12 @@ async function setupQuizApp(page: Page) {
       user: { id: USER_ID, aud: 'authenticated', role: 'authenticated', email: 'learner@example.com', user_metadata: {} },
     }),
   );
-  await page.route('**/rest/v1/rpc/check_quiz_answer**', (route) => {
+  await page.route('**/rest/v1/rpc/check_quiz_answer**', async (route) => {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS_HEADERS });
+    if (options.checkDelayMs && checkRequests === 0) {
+      checkRequests += 1;
+      await new Promise((resolve) => setTimeout(resolve, options.checkDelayMs));
+    }
     const body = route.request().postDataJSON() as { p_question_index: number; p_selected: string };
     const question = QUESTIONS[body.p_question_index];
     return fulfillJson(route, 200, {
@@ -154,8 +167,8 @@ async function setupQuizApp(page: Page) {
   await page.route('**/functions/v1/**', (route) => {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS_HEADERS });
     const fn = new URL(route.request().url()).pathname.split('/').pop();
-    if (fn === 'profile') return fulfillJson(route, 200, PROFILE);
-    if (fn === 'dashboard') return fulfillJson(route, 200, DASHBOARD);
+    if (fn === 'profile') return fulfillJson(route, 200, profile);
+    if (fn === 'dashboard') return fulfillJson(route, 200, dashboard);
     if (fn === 'zone-detail') return fulfillJson(route, 200, ZONE);
     if (fn === 'island-detail') return fulfillJson(route, 200, ISLAND);
     if (fn === 'zone-quiz') return fulfillJson(route, 200, QUIZ);
@@ -175,6 +188,62 @@ async function waitForPoseCanvas(page: Page, pose: string) {
   await expect(canvas).toHaveCount(1);
   await expect(canvas).toHaveCSS('opacity', '1', { timeout: 10_000 });
   await expect(canvas).toHaveAttribute('data-pose-frame', /^\d+$/);
+}
+
+async function waitForAmbientCanvas(page: Page, selector: string) {
+  const canvas = page.locator(selector);
+  await expect(canvas).toHaveCount(1, { timeout: 10_000 });
+  await expect(canvas).toHaveCSS('opacity', '1', { timeout: 10_000 });
+  await expect(canvas).toHaveAttribute('data-pose-frame', /^\d+$/);
+  return canvas;
+}
+
+type PoseSample = { t: number; frame: number; blend: string };
+
+async function samplePoseCanvas(page: Page, selector: string, durationMs = 10_000): Promise<PoseSample[]> {
+  return page.evaluate(
+    ({ selector, durationMs }) =>
+      new Promise<PoseSample[]>((resolve) => {
+        const target = document.querySelector<HTMLCanvasElement>(selector);
+        if (!target) {
+          resolve([]);
+          return;
+        }
+        const root = target.closest<HTMLElement>('[data-pose-atlas]');
+        const startedAt = performance.now();
+        const seen: PoseSample[] = [];
+        const tick = () => {
+          const t = performance.now() - startedAt;
+          seen.push({
+            t: Math.round(t),
+            frame: Number(target.dataset.poseFrame ?? -1),
+            blend: target.dataset.poseBlend || root?.dataset.poseBlend || '',
+          });
+          if (t < durationMs) requestAnimationFrame(tick);
+          else resolve(seen);
+        };
+        requestAnimationFrame(tick);
+      }),
+    { selector, durationMs },
+  );
+}
+
+function expectLoopingSamples(samples: PoseSample[], options: { expectBlend?: boolean; durationMs?: number } = {}) {
+  const durationMs = options.durationMs ?? 10_000;
+  expect(samples.length, 'rAF samples collected').toBeGreaterThan(100);
+  const last = samples.at(-1);
+  expect(last?.t).toBeGreaterThanOrEqual(durationMs - 50);
+  const afterFive = samples.filter((sample) => sample.t >= durationMs / 2);
+  expect(afterFive.length).toBeGreaterThan(50);
+  const laterFrames = afterFive.map((sample) => sample.frame);
+  expect(new Set(laterFrames).size).toBeGreaterThanOrEqual(10);
+  expect(new Set(samples.map((sample) => sample.frame)).size).toBeGreaterThanOrEqual(20);
+  expect(laterFrames.some((frame, index) => index > 0 && frame !== laterFrames[index - 1])).toBe(true);
+  expect(samples.every((sample) => sample.frame >= 0)).toBe(true);
+  if (options.expectBlend) {
+    expect(samples.some((sample) => sample.blend.length > 0), 'seam cross-fade should draw blended frames').toBe(true);
+    expect(samples.some((sample) => sample.blend.length === 0), 'regular forward frames should also be drawn').toBe(true);
+  }
 }
 
 /** Exactly one layer is visibly opaque (after the spring cross-fade settles). */
@@ -267,11 +336,13 @@ async function runPoseFlow(page: Page) {
   // warms lazy route chunks and the quiz warms its AudioContext on idle.
   await page.waitForTimeout(4200);
   await startLongTaskWatch(page);
-  // ---- idle -> celebration -> idle (body anchor must stay put) -------------
+  // ---- idle -> lightbulb (checking) -> celebration -> idle ----------------
   const sheet = page.getByTestId('quiz-feedback-sheet');
   const checkButton = page.getByTestId('button-check-answer');
   await optionByText(page, QUESTIONS[0].correctText).click();
   await checkButton.click();
+  await expect(page.getByTestId('quiz-pippin')).toHaveAttribute('data-pose', 'lightbulb');
+  await expect(page.locator('[data-pippin-layer="lightbulb"]')).toHaveCount(1);
   await expect(sheet).toHaveAttribute('data-result', 'correct');
   await expectSingleVisiblePose(page, 'celebration');
   await waitForPoseCanvas(page, 'celebration');
@@ -288,64 +359,197 @@ async function runPoseFlow(page: Page) {
   expect(Math.abs(idleBack.x - idleStart.x)).toBeLessThanOrEqual(1);
   expect(Math.abs(idleBack.y - idleStart.y)).toBeLessThanOrEqual(1);
 
-  // ---- wrong answer: encourage plays once, glows, then returns to rest ----
+  // ---- wrong answer: reassure plays once, glows, then returns to rest -----
   await optionByText(page, QUESTIONS[1].wrongText).click();
   await checkButton.click();
   await expect(sheet).toHaveAttribute('data-result', 'wrong');
-  await expectSingleVisiblePose(page, 'encourage');
-  await waitForPoseCanvas(page, 'encourage');
+  await expectSingleVisiblePose(page, 'reassure');
+  await waitForPoseCanvas(page, 'reassure');
+  const reassureAnchor = await poseAnchor(page);
+  expect(reassureAnchor.pose).toBe('reassure');
+  expect(Math.abs(reassureAnchor.x - idleStart.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(reassureAnchor.y - idleStart.y)).toBeLessThanOrEqual(1);
 
-  const encourageRoot = page.locator('[data-pippin-layer="encourage"] [data-pose-atlas="encourage"]');
-  const encourageCanvas = encourageRoot.locator('canvas.pose-atlas-canvas');
-  const glow = encourageRoot.locator('[data-testid="pose-glow"]');
-  await expect(encourageRoot).toHaveAttribute('data-pose-active', 'true');
-  await expect(encourageRoot).toHaveAttribute('data-pose-done', 'false');
+  const reassureRoot = page.locator('[data-pippin-layer="reassure"] [data-pose-atlas="reassure"]');
+  const reassureCanvas = reassureRoot.locator('canvas.pose-atlas-canvas');
+  const glow = reassureRoot.locator('[data-testid="pose-glow"]');
+  await expect(reassureRoot).toHaveAttribute('data-pose-active', 'true');
+  await expect(reassureRoot).toHaveAttribute('data-pose-done', 'false');
   await expect(glow).toHaveCount(1);
   await expect.poll(async () => Number(await glow.evaluate((el) => getComputedStyle(el).opacity)), { timeout: 4000 }).toBeGreaterThan(0.85);
 
   // Starts near frame 0 when it becomes active and advances while playing.
-  const startFrame = Number(await encourageCanvas.getAttribute('data-pose-frame'));
+  const startFrame = Number(await reassureCanvas.getAttribute('data-pose-frame'));
   expect(startFrame).toBeLessThanOrEqual(8);
   await page.waitForTimeout(450);
-  const nextFrame = Number(await encourageCanvas.getAttribute('data-pose-frame'));
+  const nextFrame = Number(await reassureCanvas.getAttribute('data-pose-frame'));
   expect(nextFrame).toBeGreaterThan(startFrame);
   expect(nextFrame).toBeLessThan(20);
 
   // The once clip finishes (30 frames x 100 ms), holds its last frame, then
   // QuizPippin springs back to idle while the wrong-answer sheet stays open.
-  await expect(encourageRoot).toHaveAttribute('data-pose-done', 'true', { timeout: 6000 });
-  await expect(page.getByTestId('quiz-pippin')).toHaveAttribute('data-requested-pose', 'encourage');
+  await expect(reassureRoot).toHaveAttribute('data-pose-done', 'true', { timeout: 6000 });
+  await expect(page.getByTestId('quiz-pippin')).toHaveAttribute('data-requested-pose', 'reassure');
   await expectSingleVisiblePose(page, 'idle');
   await expect(sheet).toBeVisible();
-  await expect(encourageRoot).toHaveAttribute('data-pose-active', 'false');
-  expect(Number(await encourageCanvas.getAttribute('data-pose-frame'))).toBe(29);
+  await expect(reassureRoot).toHaveAttribute('data-pose-active', 'false');
+  expect(Number(await reassureCanvas.getAttribute('data-pose-frame'))).toBe(29);
   await expect.poll(async () => Number(await glow.evaluate((el) => getComputedStyle(el).opacity)), { timeout: 4000 }).toBeLessThan(0.05);
 
-  // Layers stayed mounted (idle, celebration, encourage) with one visible.
-  await expect(page.locator('[data-pippin-layer]')).toHaveCount(3);
+  // Layers stayed mounted (idle, lightbulb, celebration, reassure) with one visible.
+  await expect(page.locator('[data-pippin-layer]')).toHaveCount(4);
   await expectSingleVisiblePose(page, 'idle');
 
-  // ---- a later wrong answer restarts encourage from frame 0 ---------------
+  // ---- a later wrong answer restarts reassure from frame 0 ---------------
   await page.getByTestId('button-feedback-continue').click();
   await expect(sheet).toBeHidden();
   await expect(page.getByTestId('text-question-q-3')).toBeVisible();
   await optionByText(page, QUESTIONS[2].wrongText).click();
   await checkButton.click();
   await expect(sheet).toHaveAttribute('data-result', 'wrong');
-  await expectSingleVisiblePose(page, 'encourage');
-  await expect(encourageRoot).toHaveAttribute('data-pose-done', 'false');
-  const restartFrame = Number(await encourageCanvas.getAttribute('data-pose-frame'));
+  await expectSingleVisiblePose(page, 'reassure');
+  await expect(reassureRoot).toHaveAttribute('data-pose-done', 'false');
+  const restartFrame = Number(await reassureCanvas.getAttribute('data-pose-frame'));
   expect(restartFrame).toBeLessThanOrEqual(8);
   await page.waitForTimeout(350);
-  expect(Number(await encourageCanvas.getAttribute('data-pose-frame'))).toBeGreaterThan(restartFrame);
+  expect(Number(await reassureCanvas.getAttribute('data-pose-frame'))).toBeGreaterThan(restartFrame);
 
   const longTasks = await stopLongTaskWatch(page);
-    expect(longTasks, JSON.stringify(longTasks)).toEqual([]);
+  expect(longTasks, JSON.stringify(longTasks)).toEqual([]);
 }
+
+async function runLightbulbReactionFlow(page: Page) {
+  test.setTimeout(60_000);
+  await setupQuizApp(page, PROFILE, { checkDelayMs: 6000 });
+  await page.goto(`/app/quiz/${ZONE_ID}`);
+  await expect(page.getByTestId('text-question-q-1')).toBeVisible();
+  await waitForPoseCanvas(page, 'idle');
+  await expectSingleVisiblePose(page, 'idle');
+  const idleStart = await poseAnchor(page);
+
+  await optionByText(page, QUESTIONS[0].correctText).click();
+  const checkButton = page.getByTestId('button-check-answer');
+  await checkButton.click();
+  await expect(page.getByTestId('quiz-pippin')).toHaveAttribute('data-pose', 'lightbulb', { timeout: 1500 });
+  const lightbulbRoot = page.locator('[data-pippin-layer="lightbulb"] [data-pose-atlas="lightbulb"]');
+  const lightbulbCanvas = lightbulbRoot.locator('canvas.pose-atlas-canvas');
+  await expect(lightbulbCanvas).toHaveCount(1);
+  await expect(lightbulbCanvas).toHaveCSS('opacity', '1', { timeout: 10_000 });
+  await expectSingleVisiblePose(page, 'lightbulb');
+  const lightbulbAnchor = await poseAnchor(page);
+  expect(lightbulbAnchor.pose).toBe('lightbulb');
+  expect(Math.abs(lightbulbAnchor.x - idleStart.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(lightbulbAnchor.y - idleStart.y)).toBeLessThanOrEqual(1);
+  await expect(lightbulbRoot).toHaveAttribute('data-pose-active', 'true');
+  await expect(lightbulbRoot).toHaveAttribute('data-pose-done', 'false');
+
+  const startFrame = Number(await lightbulbCanvas.getAttribute('data-pose-frame'));
+  expect(startFrame).toBeLessThanOrEqual(8);
+  await page.waitForTimeout(450);
+  const nextFrame = Number(await lightbulbCanvas.getAttribute('data-pose-frame'));
+  expect(nextFrame).toBeGreaterThan(startFrame);
+
+  // Once reaction reaches its final frame, holds it, calls onDone, and
+  // QuizPippin returns to idle rest while the slow check is still pending.
+  await expect(lightbulbRoot).toHaveAttribute('data-pose-done', 'true', { timeout: 6000 });
+  await expect(page.getByTestId('quiz-pippin')).toHaveAttribute('data-pose', 'idle', { timeout: 1200 });
+  await expect(lightbulbRoot).toHaveAttribute('data-pose-active', 'false');
+  await expect(lightbulbCanvas).toHaveAttribute('data-pose-frame', '29');
+  await expectSingleVisiblePose(page, 'idle');
+  const idleRestAnchor = await poseAnchor(page);
+  expect(idleRestAnchor.pose).toBe('idle');
+  expect(Math.abs(idleRestAnchor.x - idleStart.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(idleRestAnchor.y - idleStart.y)).toBeLessThanOrEqual(1);
+
+  // The lightbulb layer stays mounted (no remount) when the delayed check
+  // resolves and celebration takes over.
+  await page.evaluate(() => {
+    const target = window as unknown as { __lightbulbLayer?: Element | null };
+    target.__lightbulbLayer = document.querySelector('[data-pippin-layer="lightbulb"]');
+  });
+  await expect(page.getByTestId('quiz-feedback-sheet')).toHaveAttribute('data-result', 'correct', { timeout: 6000 });
+  await expectSingleVisiblePose(page, 'celebration');
+  const stillMounted = await page.evaluate(() => {
+    const target = window as unknown as { __lightbulbLayer?: Element | null };
+    return Boolean(
+      target.__lightbulbLayer &&
+        document.contains(target.__lightbulbLayer) &&
+        target.__lightbulbLayer === document.querySelector('[data-pippin-layer="lightbulb"]'),
+    );
+  });
+  expect(stillMounted).toBe(true);
+}
+
+async function runWelcomeBackAmbientFlow(page: Page, profile: typeof PROFILE, pose: 'idle' | 'streak') {
+  test.setTimeout(60_000);
+  await setupQuizApp(page, profile);
+  await expect(page.getByTestId('session-welcome')).toBeVisible();
+  const selector = `[data-testid="session-welcome"] [data-pose-atlas="${pose}"] canvas.pose-atlas-canvas`;
+  await waitForAmbientCanvas(page, selector);
+  const samples = await samplePoseCanvas(page, selector, 10_000);
+  expectLoopingSamples(samples, { expectBlend: pose === 'streak' });
+}
+
+async function runOnboardingAmbientFlow(page: Page) {
+  test.setTimeout(90_000);
+  await setupQuizApp(page, { ...PROFILE, onboarded: false });
+  await expect(page.getByTestId('onboarding-card')).toBeVisible();
+  await page.getByTestId('button-onboarding-continue').click();
+  await expect(page.getByTestId('input-onboarding-name')).toBeVisible();
+  const welcomeSelector = '[data-pose-step="name"] [data-pose-atlas="welcome"] canvas.pose-atlas-canvas';
+  await waitForAmbientCanvas(page, welcomeSelector);
+  const welcomeSamples = await samplePoseCanvas(page, welcomeSelector, 10_000);
+  expectLoopingSamples(welcomeSamples);
+
+  await page.getByTestId('input-onboarding-name').fill('Ada');
+  await page.getByTestId('button-onboarding-continue').click();
+  await expect(page.getByTestId('onboarding-goal-10')).toBeVisible();
+  const studySelector = '[data-pose-step="goal"] [data-pose-atlas="study"] canvas.pose-atlas-canvas';
+  await waitForAmbientCanvas(page, studySelector);
+  const studySamples = await samplePoseCanvas(page, studySelector, 10_000);
+  expectLoopingSamples(studySamples, { expectBlend: true });
+
+  // The reminder step is restored from welcome-lottie to the welcome atlas.
+  await page.getByTestId('onboarding-goal-10').click();
+  await page.getByTestId('button-onboarding-continue').click();
+  await expect(page.getByTestId('input-onboarding-reminder')).toBeVisible();
+  await expect(page.locator('[data-pose-step="reminder"] [data-pose-atlas="welcome"] canvas.pose-atlas-canvas')).toHaveCount(1);
+}
+
+async function runNotFoundAmbientFlow(page: Page) {
+  test.setTimeout(60_000);
+  await page.goto('/off-the-map-pose-check');
+  const selector = '[data-pose-atlas="tired"] canvas.pose-atlas-canvas';
+  await waitForAmbientCanvas(page, selector);
+  const samples = await samplePoseCanvas(page, selector, 10_000);
+  expectLoopingSamples(samples, { expectBlend: true });
+}
+
 test.describe('pose atlases at 390x844', () => {
   test.use({ viewport: { width: 390, height: 844 } });
-  test('quiz poses keep one visible sprite, 0 long tasks, anchor within 1px, and encourage returns to rest', async ({ page }) => {
+
+  test('quiz poses keep one visible sprite, 0 long tasks, anchor within 1px, and reassure returns to rest', async ({ page }) => {
     await runPoseFlow(page);
+  });
+
+  test('lightbulb thinking reaction plays once, holds last frame and returns to idle rest without remounting', async ({ page }) => {
+    await runLightbulbReactionFlow(page);
+  });
+
+  test('welcome-back idle fallback keeps animating for 10 seconds at 390x844', async ({ page }) => {
+    await runWelcomeBackAmbientFlow(page, { ...PROFILE, currentStreak: 0, longestStreak: 0 }, 'idle');
+  });
+
+  test('welcome-back streak keeps animating for 10 seconds at 390x844', async ({ page }) => {
+    await runWelcomeBackAmbientFlow(page, { ...PROFILE, currentStreak: 5, longestStreak: 7 }, 'streak');
+  });
+
+  test('onboarding welcome and study poses keep animating for 10 seconds at 390x844', async ({ page }) => {
+    await runOnboardingAmbientFlow(page);
+  });
+
+  test('404 tired pose keeps animating for 10 seconds at 390x844', async ({ page }) => {
+    await runNotFoundAmbientFlow(page);
   });
 
   test('reduced motion shows the poster still instead of a pose canvas', async ({ page }) => {
@@ -362,7 +566,28 @@ test.describe('pose atlases at 390x844', () => {
 
 test.describe('pose atlases on desktop', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
-  test('quiz poses keep one visible sprite, 0 long tasks, anchor within 1px, and encourage returns to rest', async ({ page }) => {
+
+  test('quiz poses keep one visible sprite, 0 long tasks, anchor within 1px, and reassure returns to rest', async ({ page }) => {
     await runPoseFlow(page);
+  });
+
+  test('lightbulb thinking reaction plays once, holds last frame and returns to idle rest without remounting', async ({ page }) => {
+    await runLightbulbReactionFlow(page);
+  });
+
+  test('welcome-back idle fallback keeps animating for 10 seconds on desktop', async ({ page }) => {
+    await runWelcomeBackAmbientFlow(page, { ...PROFILE, currentStreak: 0, longestStreak: 0 }, 'idle');
+  });
+
+  test('welcome-back streak keeps animating for 10 seconds on desktop', async ({ page }) => {
+    await runWelcomeBackAmbientFlow(page, { ...PROFILE, currentStreak: 5, longestStreak: 7 }, 'streak');
+  });
+
+  test('onboarding welcome and study poses keep animating for 10 seconds on desktop', async ({ page }) => {
+    await runOnboardingAmbientFlow(page);
+  });
+
+  test('404 tired pose keeps animating for 10 seconds on desktop', async ({ page }) => {
+    await runNotFoundAmbientFlow(page);
   });
 });

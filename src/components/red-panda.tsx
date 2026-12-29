@@ -9,15 +9,18 @@ import { useReducedMotion } from '@/lib/use-reduced-motion';
  * (public/pippin/*.webp, cut out of the approved illustration at
  * #E85A2D / #FFF6E6 / #2C1B18 / #F6B325 / #1E5C46).
  *
- * Non-explorer poses are still Bodymovin/Lottie timelines
- * (public/pippin-lottie/*.json) played by lottie-web. The explorer is a
- * frame-accurate gallop/turn rig cut from the approved reference animation:
- * three WebP atlases (gallop-right, turn, gallop-left) drawn on a single
- * <canvas> by one requestAnimationFrame clock that owns both travel and frame
- * choice (src/lib/explorer-engine.ts). `RedPanda pose="explorer"` gallops in
- * place; `motion="turn"` / `ExplorerTurn` runs the full out-and-back route.
- * The static WebP poster shows while atlases decode and whenever reduced
- * motion is preferred.
+ * Pose atlases (public/pippin/poses/*.webp, built by `npm run atlas:pippin`)
+ * are shared-anchor WebP frame sheets drawn on one <canvas> by PoseSprite and
+ * the shared rAF ticker: idle, welcome, study, streak, celebration, lightbulb,
+ * reassure and tired. The remaining non-explorer pose `encourage` (and the
+ * legacy `cheer` alias) still plays a Lottie timeline
+ * (public/pippin-lottie/encourage.json). The explorer is a frame-accurate
+ * gallop/turn rig cut from the approved reference animation: three WebP
+ * atlases (gallop-right, turn, gallop-left) drawn on a single <canvas> by one
+ * requestAnimationFrame clock that owns both travel and frame choice
+ * (src/lib/explorer-engine.ts). `RedPanda pose="explorer"` gallops in place;
+ * `motion="turn"` / `ExplorerTurn` runs the full out-and-back route. The static
+ * poster shows while atlases decode and whenever reduced motion is preferred.
  */
 
 export type PandaPose =
@@ -29,8 +32,14 @@ export type PandaPose =
   | 'celebration'
   | 'lightbulb'
   | 'encourage'
+  | 'reassure'
   | 'tired';
 
+/**
+ * Legacy/derived aliases kept for existing call sites and content.
+ * `rest` -> welcome, `walk` -> explorer, `dance` -> celebration,
+ * `cheer` -> encourage, `lost` -> tired.
+ */
 export type RedPandaPose = PandaPose | 'rest' | 'walk' | 'dance' | 'cheer' | 'lost';
 
 const POSE_ART: Record<RedPandaPose, PandaPose> = {
@@ -46,6 +55,7 @@ const POSE_ART: Record<RedPandaPose, PandaPose> = {
   lightbulb: 'lightbulb',
   encourage: 'encourage',
   cheer: 'encourage',
+  reassure: 'reassure',
   tired: 'tired',
   lost: 'tired',
 };
@@ -59,6 +69,7 @@ const POSE_ALT: Record<PandaPose, string> = {
   celebration: 'Pippin the red panda celebrating',
   lightbulb: 'Pippin the red panda with a lightbulb idea',
   encourage: 'Pippin the red panda holding a keep going banner',
+  reassure: 'Pippin the red panda giving a gentle shrug',
   tired: 'Pippin the red panda tired, asleep on books',
 };
 
@@ -72,6 +83,7 @@ const POSE_ASPECT: Record<PandaPose, number> = {
   celebration: 553 / 533,
   lightbulb: 542 / 549,
   encourage: 524 / 576,
+  reassure: 355 / 312,
   tired: 634 / 515,
 };
 
@@ -204,8 +216,9 @@ export function RedPanda({
   }
 
   if (atlas) {
-    // Atlases (idle, celebration, encourage in batch 1) are shared-anchor
-    // WebP frame sheets; PoseSprite handles reduced motion (poster frame).
+    // Atlases (every pose except explorer/encourage) are shared-anchor WebP
+    // frame sheets; PoseSprite handles reduced motion (poster frame), loop
+    // seam cross-fades, mode and onDone.
     return (
       <PoseSprite
         key={atlas.pose}

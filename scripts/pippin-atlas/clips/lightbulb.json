@@ -1,0 +1,20 @@
+{
+  "pose": "lightbulb",
+  "source": "assets/source-clips/lightbulb.gif",
+  "output": "public/pippin/poses/lightbulb.webp",
+  "posterOutput": "public/pippin/poses/lightbulb-poster.webp",
+  "mode": "once",
+  "role": "reaction",
+  "fps": 10,
+  "posterFrame": 15,
+  "maxDisplayHeight": 144,
+  "matte": {
+    "kind": "soft-glow-protected",
+    "noiseFloor": 36,
+    "fullDistance": 260,
+    "despill": "green",
+    "protectSolid": true
+  },
+  "featherTopPx": 24,
+  "webp": { "quality": 72, "method": 4, "minQuality": 52, "alphaQuality": 75, "maxBytes": 307200 }
+}

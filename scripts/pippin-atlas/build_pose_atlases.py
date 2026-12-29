@@ -55,12 +55,19 @@ def build_clip(config_path: Path, anchor_cfg: dict) -> dict:
     corner_patch = int(config.get("cornerPatch", anchor_cfg["measure"].get("cornerPatch", 8)))
     fps = float(config.get("fps", 10))
     mode = str(config.get("mode", "loop"))
+    # Every pose has a role: ambient poses loop forever on ambient screens,
+    # reaction poses play once and must be handled with onDone where needed.
+    role = str(config.get("role") or ("ambient" if mode == "loop" else "reaction"))
+    expected_role = "ambient" if mode == "loop" else "reaction"
+    if role not in ("ambient", "reaction") or role != expected_role:
+        raise RuntimeError(f"{pose}: role '{role}' does not match {mode} mode (expected '{expected_role}')")
     poster_frame = int(config.get("posterFrame", 0))
     max_display_height = float(config["maxDisplayHeight"])
     webp_cfg = config.get("webp", {})
     max_bytes = int(webp_cfg.get("maxBytes", 307200))
     padding = int(config.get("padding", 2))
     feather_px = float(config.get("featherTopPx", 0))
+    cross_fade_frames = int(config.get("crossFadeFrames", 0))
 
     print(f"\n[{pose}] {source_rel}")
     frames = extract_frames(str(source), expected_count=expected_count, expected_size=expected_size)
@@ -92,6 +99,12 @@ def build_clip(config_path: Path, anchor_cfg: dict) -> dict:
         selected = list(range(len(frames)))
     if poster_frame not in selected:
         raise RuntimeError(f"{pose}: posterFrame {poster_frame} is outside the packed frames")
+    if cross_fade_frames < 0:
+        raise RuntimeError(f"{pose}: crossFadeFrames must be >= 0")
+    if cross_fade_frames and (mode != "loop" or bool(config.get("pingPong", False))):
+        raise RuntimeError(f"{pose}: crossFadeFrames is only supported on plain loop poses")
+    if cross_fade_frames and cross_fade_frames >= len(selected) // 2:
+        raise RuntimeError(f"{pose}: crossFadeFrames {cross_fade_frames} is too long for {len(selected)} frames")
 
     matte_cfg = config.get("matte", {"kind": "soft"})
     matted: dict[int, np.ndarray] = {}
@@ -188,12 +201,14 @@ def build_clip(config_path: Path, anchor_cfg: dict) -> dict:
         "sourceScale": round(scale, 6),
         "translate": {"dx": round(dx, 3), "dy": round(dy, 3)},
         "mode": mode,
+        "role": role,
         "fps": fps,
         "frameMs": round(1000.0 / fps, 4),
         "posterFrame": poster_frame,
         "maxDisplayHeight": max_display_height,
         "featherTopPx": feather_px,
         "pingPong": bool(config.get("pingPong", False)),
+        "crossFadeFrames": cross_fade_frames,
         "frameRange": frame_range,
         "glow": config.get("codeGlow"),
         "canvas": {"w": int(final["atlas"].shape[1]), "h": int(final["atlas"].shape[0])},
@@ -211,8 +226,40 @@ def build_clip(config_path: Path, anchor_cfg: dict) -> dict:
 
 
 def render_metadata(results: list[dict]) -> str:
-    order = {"idle": 0, "celebration": 1, "encourage": 2}
+    order = {
+        "idle": 0,
+        "celebration": 1,
+        "reassure": 2,
+        "welcome": 3,
+        "study": 4,
+        "tired": 5,
+        "streak": 6,
+        "lightbulb": 7,
+    }
     results = sorted(results, key=lambda item: (order.get(item["pose"], 99), item["pose"]))
+    # Roles for every RedPanda pose (atlas entries below override/extend these).
+    # Reaction poses play once; ambient poses loop. Keep this list in sync with
+    # src/components/red-panda.tsx (the pose-atlas unit test guards call sites).
+    base_roles = {
+        "idle": "ambient",
+        "welcome": "ambient",
+        "explorer": "ambient",
+        "study": "ambient",
+        "streak": "ambient",
+        "celebration": "reaction",
+        "lightbulb": "reaction",
+        "encourage": "ambient",
+        "reassure": "reaction",
+        "tired": "ambient",
+        "rest": "ambient",
+        "walk": "ambient",
+        "dance": "reaction",
+        "cheer": "ambient",
+        "lost": "ambient",
+    }
+    pose_roles = dict(base_roles)
+    for item in results:
+        pose_roles[item["pose"]] = item["role"]
     entries = []
     for item in results:
         frames = [
@@ -225,6 +272,7 @@ def render_metadata(results: list[dict]) -> str:
             "poster": item["poster"],
             "posterFrame": item["posterFrame"],
             "mode": item["mode"],
+            "role": item["role"],
             "fps": item["fps"],
             "frameMs": item["frameMs"],
             "canvas": {"w": item["metrics"]["w"], "h": item["metrics"]["h"]},
@@ -234,6 +282,7 @@ def render_metadata(results: list[dict]) -> str:
             "textureScale": item["textureScale"],
             "sourceScale": item["sourceScale"],
             "pingPong": item["pingPong"],
+            "crossFadeFrames": item["crossFadeFrames"],
         }
         if item.get("glow"):
             entry["glow"] = item["glow"]
@@ -249,6 +298,7 @@ def render_metadata(results: list[dict]) -> str:
         "// and reported by the pipeline only if a lossy WebP would exceed the 300 KB budget).",
         "",
         "export type PoseAtlasMode = 'loop' | 'once' | 'once-then-loop';",
+        "export type PoseRole = 'ambient' | 'reaction';",
         "export type PoseAtlasFrame = { src: number; x: number; y: number; w: number; h: number; ox: number; oy: number };",
         "export type PoseAtlas = {",
         "  pose: string;",
@@ -256,6 +306,7 @@ def render_metadata(results: list[dict]) -> str:
         "  poster: string;",
         "  posterFrame: number;",
         "  mode: PoseAtlasMode;",
+        "  role: PoseRole;",
         "  fps: number;",
         "  frameMs: number;",
         "  canvas: { w: number; h: number };",
@@ -265,16 +316,26 @@ def render_metadata(results: list[dict]) -> str:
         "  textureScale: number;",
         "  sourceScale: number;",
         "  pingPong: boolean;",
+        "  crossFadeFrames: number;",
         "  glow?: 'warm';",
         "  frames: PoseAtlasFrame[];",
         "};",
         "",
         "export const POSE_ATLASES = " + json.dumps({entry["pose"]: entry for entry in entries}, indent=2) + " as const satisfies Partial<Record<string, PoseAtlas>>;",
         "",
+        "// Role of every RedPanda pose: ambient poses loop forever (safe on ambient",
+        "// screens); reaction poses play once and hold their last frame, so screens",
+        "// that keep them mounted must handle onDone (see pose-atlas.test.ts).",
+        "export const POSE_ROLES = " + json.dumps(pose_roles, indent=2) + " as const satisfies Record<string, PoseRole>;",
+        "",
         "export type PoseAtlasId = keyof typeof POSE_ATLASES;",
         "",
         "export function getPoseAtlas(pose: string): PoseAtlas | undefined {",
         "  return (POSE_ATLASES as Record<string, PoseAtlas | undefined>)[pose];",
+        "}",
+        "",
+        "export function getPoseRole(pose: string): PoseRole | undefined {",
+        "  return (POSE_ROLES as Record<string, PoseRole | undefined>)[pose];",
         "}",
         "",
     ]

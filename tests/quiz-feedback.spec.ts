@@ -323,7 +323,7 @@ test('quiz answer feedback: right then wrong, combo, XP count-up and result at 3
   await expect(sheet.getByTestId('text-feedback-correct-answer')).toHaveText(QUESTIONS[1].correctText);
   await expect(sheet.getByTestId('text-feedback-explanation')).toHaveText(QUESTIONS[1].explanation);
   await expect(sheet.locator('.bg-red-700').first()).toBeVisible();
-  await expect(page.getByTestId('quiz-pippin')).toHaveAttribute('data-pose', 'encourage');
+  await expect(page.getByTestId('quiz-pippin')).toHaveAttribute('data-pose', 'reassure');
   await expect(optionByText(page, QUESTIONS[1].wrongText)).toHaveAttribute('data-state', 'wrong');
   await expect(optionByText(page, QUESTIONS[1].correctText)).toHaveAttribute('data-state', 'correct');
   await expect(page.locator('[data-testid^="button-option-"][data-state="muted"]')).toHaveCount(2);
@@ -340,7 +340,7 @@ test('quiz answer feedback: right then wrong, combo, XP count-up and result at 3
     );
   });
   expect(pippinStillMounted).toBe(true);
-  await expect(page.locator('[data-pippin-layer]')).toHaveCount(3);
+  await expect(page.locator('[data-pippin-layer]')).toHaveCount(4);
 
   await page.getByTestId('button-feedback-continue').click();
   await expect(sheet).toBeHidden();

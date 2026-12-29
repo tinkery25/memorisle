@@ -4,6 +4,7 @@
   "output": "public/pippin/poses/idle.webp",
   "posterOutput": "public/pippin/poses/idle-poster.webp",
   "mode": "loop",
+  "role": "ambient",
   "fps": 10,
   "posterFrame": 0,
   "maxDisplayHeight": 112,

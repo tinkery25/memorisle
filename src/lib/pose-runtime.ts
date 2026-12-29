@@ -9,7 +9,14 @@
  */
 import { getPoseAtlas, type PoseAtlas, type PoseAtlasMode } from './pose-atlas.ts';
 
-export type PoseFrameSample = { index: number; done: boolean };
+export type PoseFrameSample = {
+  index: number;
+  done: boolean;
+  /** Loop cross-fade only: outgoing frame fading out while `index` fades in. */
+  fromIndex?: number;
+  /** Loop cross-fade only: weight of `index` in [0, 1]; `fromIndex` gets 1 - mix. */
+  mix?: number;
+};
 
 function pingPongIndex(step: number, count: number): number {
   if (count <= 1) return 0;
@@ -20,7 +27,11 @@ function pingPongIndex(step: number, count: number): number {
 
 /**
  * Frame index and completion state for a pose clip.
- * - loop: wraps the full sequence (pingPong makes 0..N-1..1).
+ * - loop: wraps the full sequence (pingPong makes 0..N-1..1). With
+ *   `crossFadeFrames > 0` the loop overlaps its last K frames with its first K
+ *   frames so the wrap dissolves instead of snapping: the effective cycle is
+ *   N-K frames and the first K steps blend tail frame N-K+m into head frame m
+ *   with head weight (m+1)/K (every source frame still contributes).
  * - once: clamps on the last frame; `done` turns true after its full duration.
  * - once-then-loop: plays forward once (returns `done` from then on) and then
  *   repeats the loop sequence.
@@ -30,7 +41,7 @@ export function poseFrameAt(
   frameCount: number,
   frameMs: number,
   mode: PoseAtlasMode,
-  options: { pingPong?: boolean } = {},
+  options: { pingPong?: boolean; crossFadeFrames?: number } = {},
 ): PoseFrameSample {
   const count = Math.max(1, Math.floor(frameCount));
   const step = Math.max(1, frameMs);
@@ -47,6 +58,20 @@ export function poseFrameAt(
     }
     const after = raw - count;
     return { index: pingPong ? pingPongIndex(after, count) : after % count, done: true };
+  }
+  const requestedFade = Math.floor(options.crossFadeFrames ?? 0);
+  const fade = pingPong ? 0 : Math.min(Math.max(0, requestedFade), Math.max(0, Math.floor((count - 1) / 2)));
+  if (fade > 0) {
+    const period = count - fade;
+    const cycleIndex = raw % period;
+    if (cycleIndex < fade) {
+      const mix = (cycleIndex + 1) / fade;
+      if (mix < 1) {
+        return { index: cycleIndex, done: false, fromIndex: count - fade + cycleIndex, mix };
+      }
+      return { index: cycleIndex, done: false };
+    }
+    return { index: cycleIndex, done: false };
   }
   return { index: pingPong ? pingPongIndex(raw, count) : raw % count, done: false };
 }

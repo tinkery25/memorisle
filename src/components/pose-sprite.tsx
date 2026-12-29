@@ -44,12 +44,13 @@ export function PoseSprite({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const elapsedRef = useRef(0);
   const lastIndexRef = useRef(-1);
+  const lastBlendRef = useRef('');
   const doneNotifiedRef = useRef(false);
   const wasActiveRef = useRef(active);
   const activeRef = useRef(active);
   const speedRef = useRef(speed);
   const onDoneRef = useRef(onDone);
-  const drawRef = useRef<(index: number) => void>(() => {});
+  const drawRef = useRef<(index: number, blend?: { fromIndex: number; mix: number }) => void>(() => {});
   activeRef.current = active;
   speedRef.current = speed;
   onDoneRef.current = onDone;
@@ -63,6 +64,7 @@ export function PoseSprite({
     setCompletedOnce(false);
     elapsedRef.current = 0;
     lastIndexRef.current = -1;
+    lastBlendRef.current = '';
     doneNotifiedRef.current = false;
     loadPoseAtlas(atlas)
       .then((loaded) => {
@@ -77,30 +79,51 @@ export function PoseSprite({
   }, [atlas]);
 
   const paintFrame = useCallback(
-    (index: number) => {
+    (index: number, blend?: { fromIndex: number; mix: number }) => {
       const canvas = canvasRef.current;
       const root = rootRef.current;
       if (!canvas || !root || !texture) return;
-      const frame = atlas.frames[Math.max(0, Math.min(atlas.frames.length - 1, index))];
+      const frameAt = (at: number) => atlas.frames[Math.max(0, Math.min(atlas.frames.length - 1, at))];
+      const frame = frameAt(index);
       if (!frame) return;
       const context = canvas.getContext('2d');
       if (!context) return;
       context.clearRect(0, 0, canvas.width, canvas.height);
       context.imageSmoothingEnabled = true;
       context.imageSmoothingQuality = 'high';
-      context.drawImage(
-        texture.source,
-        frame.x,
-        frame.y,
-        frame.w,
-        frame.h,
-        atlas.anchor.x + frame.ox,
-        atlas.anchor.y + frame.oy,
-        frame.w,
-        frame.h,
-      );
+      const drawFrame = (entry: NonNullable<typeof frame>) => {
+        context.drawImage(
+          texture.source,
+          entry.x,
+          entry.y,
+          entry.w,
+          entry.h,
+          atlas.anchor.x + entry.ox,
+          atlas.anchor.y + entry.oy,
+          entry.w,
+          entry.h,
+        );
+      };
+      const blending = Boolean(blend && blend.mix > 0 && blend.mix < 1);
+      if (blending && blend) {
+        // Loop-seam cross-fade: outgoing tail frame at full opacity, incoming
+        // head frame dissolved over it. Every packed frame still plays.
+        const tail = frameAt(blend.fromIndex);
+        if (tail) drawFrame(tail);
+        context.globalAlpha = blend.mix;
+      }
+      drawFrame(frame);
+      context.globalAlpha = 1;
       canvas.dataset.poseFrame = String(frame.src);
       root.dataset.poseFrame = String(frame.src);
+      if (blending && blend) {
+        const label = `${blend.fromIndex}:${blend.mix.toFixed(3)}`;
+        canvas.dataset.poseBlend = label;
+        root.dataset.poseBlend = label;
+      } else {
+        delete canvas.dataset.poseBlend;
+        delete root.dataset.poseBlend;
+      }
     },
     [atlas, texture],
   );
@@ -110,6 +133,7 @@ export function PoseSprite({
   useLayoutEffect(() => {
     if (!texture || reducedMotion) return;
     lastIndexRef.current = 0;
+    lastBlendRef.current = '';
     paintFrame(0);
     setReady(true);
   }, [texture, paintFrame, reducedMotion]);
@@ -142,6 +166,7 @@ export function PoseSprite({
       setFinished(false);
       setCompletedOnce(false);
       lastIndexRef.current = 0;
+      lastBlendRef.current = '';
       if (texture) paintFrame(0);
     }
     if (rootRef.current) rootRef.current.dataset.poseActive = active ? 'true' : 'false';
@@ -157,10 +182,17 @@ export function PoseSprite({
       elapsedRef.current += dtMs * Math.max(0, speedRef.current);
       const sample = poseFrameAt(elapsedRef.current, atlas.frames.length, atlas.frameMs, mode, {
         pingPong: atlas.pingPong,
+        crossFadeFrames: atlas.crossFadeFrames,
       });
-      if (sample.index !== lastIndexRef.current) {
+      const blend =
+        sample.fromIndex !== undefined && (sample.mix ?? 1) < 1
+          ? { fromIndex: sample.fromIndex, mix: sample.mix ?? 0 }
+          : undefined;
+      const blendKey = blend ? `${blend.fromIndex}:${blend.mix.toFixed(4)}` : '';
+      if (sample.index !== lastIndexRef.current || blendKey !== lastBlendRef.current) {
         lastIndexRef.current = sample.index;
-        drawRef.current(sample.index);
+        lastBlendRef.current = blendKey;
+        drawRef.current(sample.index, blend);
       }
       if (sample.done && !doneNotifiedRef.current) {
         doneNotifiedRef.current = true;

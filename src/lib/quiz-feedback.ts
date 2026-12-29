@@ -12,7 +12,7 @@ export const QUIZ_SOUND_MUTED_KEY = 'memorisle:quiz-sound-muted';
 export const FEEDBACK_TONE_MAX_MS = 150;
 
 export type FeedbackSound = 'correct' | 'wrong';
-export type QuizReactionPose = 'idle' | 'lightbulb' | 'celebration' | 'encourage' | 'tired';
+export type QuizReactionPose = 'idle' | 'lightbulb' | 'celebration' | 'reassure' | 'tired';
 export type CheckStatus = 'idle' | 'checking' | 'correct' | 'wrong';
 
 export type ToneStep = {
@@ -209,13 +209,16 @@ export function writeSoundMuted(muted: boolean, storage: WritableStorage | undef
 
 export function feedbackReactionPose(status: CheckStatus): QuizReactionPose {
   if (status === 'correct') return 'celebration';
-  if (status === 'wrong') return 'encourage';
+  if (status === 'wrong') return 'reassure';
+  // Checking is the thinking beat: lightbulb plays as a once reaction while
+  // the answer is checked; idle is the resting pose.
+  if (status === 'checking') return 'lightbulb';
   return 'idle';
 }
 
 export function resultReactionPose(percentage: number): QuizReactionPose {
   if (percentage >= 80) return 'celebration';
-  if (percentage >= 50) return 'encourage';
+  if (percentage >= 50) return 'reassure';
   return 'tired';
 }
 

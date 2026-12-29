@@ -4,6 +4,7 @@
   "output": "public/pippin/poses/celebration.webp",
   "posterOutput": "public/pippin/poses/celebration-poster.webp",
   "mode": "once",
+  "role": "reaction",
   "fps": 10,
   "posterFrame": 10,
   "maxDisplayHeight": 190,

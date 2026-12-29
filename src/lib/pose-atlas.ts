@@ -6,6 +6,7 @@
 // and reported by the pipeline only if a lossy WebP would exceed the 300 KB budget).
 
 export type PoseAtlasMode = 'loop' | 'once' | 'once-then-loop';
+export type PoseRole = 'ambient' | 'reaction';
 export type PoseAtlasFrame = { src: number; x: number; y: number; w: number; h: number; ox: number; oy: number };
 export type PoseAtlas = {
   pose: string;
@@ -13,6 +14,7 @@ export type PoseAtlas = {
   poster: string;
   posterFrame: number;
   mode: PoseAtlasMode;
+  role: PoseRole;
   fps: number;
   frameMs: number;
   canvas: { w: number; h: number };
@@ -22,6 +24,7 @@ export type PoseAtlas = {
   textureScale: number;
   sourceScale: number;
   pingPong: boolean;
+  crossFadeFrames: number;
   glow?: 'warm';
   frames: PoseAtlasFrame[];
 };
@@ -33,6 +36,7 @@ export const POSE_ATLASES = {
     "poster": "/pippin/poses/idle-poster.webp",
     "posterFrame": 0,
     "mode": "loop",
+    "role": "ambient",
     "fps": 10.0,
     "frameMs": 100.0,
     "canvas": {
@@ -48,6 +52,7 @@ export const POSE_ATLASES = {
     "textureScale": 1.0,
     "sourceScale": 1.0,
     "pingPong": false,
+    "crossFadeFrames": 0,
     "frames": [
       {
         "src": 0,
@@ -327,6 +332,7 @@ export const POSE_ATLASES = {
     "poster": "/pippin/poses/celebration-poster.webp",
     "posterFrame": 10,
     "mode": "once",
+    "role": "reaction",
     "fps": 10.0,
     "frameMs": 100.0,
     "canvas": {
@@ -342,6 +348,7 @@ export const POSE_ATLASES = {
     "textureScale": 0.6243,
     "sourceScale": 1.043948,
     "pingPong": false,
+    "crossFadeFrames": 0,
     "frames": [
       {
         "src": 0,
@@ -615,12 +622,13 @@ export const POSE_ATLASES = {
       }
     ]
   },
-  "encourage": {
-    "pose": "encourage",
-    "file": "/pippin/poses/encourage.webp",
-    "poster": "/pippin/poses/encourage-poster.webp",
+  "reassure": {
+    "pose": "reassure",
+    "file": "/pippin/poses/reassure.webp",
+    "poster": "/pippin/poses/reassure-poster.webp",
     "posterFrame": 14,
     "mode": "once",
+    "role": "reaction",
     "fps": 10.0,
     "frameMs": 100.0,
     "canvas": {
@@ -636,6 +644,7 @@ export const POSE_ATLASES = {
     "textureScale": 1.0,
     "sourceScale": 0.981622,
     "pingPong": false,
+    "crossFadeFrames": 0,
     "glow": "warm",
     "frames": [
       {
@@ -909,11 +918,1516 @@ export const POSE_ATLASES = {
         "oy": -221
       }
     ]
+  },
+  "welcome": {
+    "pose": "welcome",
+    "file": "/pippin/poses/welcome.webp",
+    "poster": "/pippin/poses/welcome-poster.webp",
+    "posterFrame": 14,
+    "mode": "loop",
+    "role": "ambient",
+    "fps": 10.0,
+    "frameMs": 100.0,
+    "canvas": {
+      "w": 355,
+      "h": 312
+    },
+    "anchor": {
+      "x": 171,
+      "y": 305
+    },
+    "aspect": 1.137821,
+    "maxDisplayHeight": 156.0,
+    "textureScale": 1.0,
+    "sourceScale": 1.01203,
+    "pingPong": false,
+    "crossFadeFrames": 0,
+    "frames": [
+      {
+        "src": 0,
+        "x": 864,
+        "y": 688,
+        "w": 197,
+        "h": 225,
+        "ox": -75,
+        "oy": -224
+      },
+      {
+        "src": 1,
+        "x": 2,
+        "y": 915,
+        "w": 197,
+        "h": 225,
+        "ox": -75,
+        "oy": -224
+      },
+      {
+        "src": 2,
+        "x": 881,
+        "y": 915,
+        "w": 197,
+        "h": 224,
+        "ox": -75,
+        "oy": -223
+      },
+      {
+        "src": 3,
+        "x": 198,
+        "y": 1142,
+        "w": 200,
+        "h": 223,
+        "ox": -79,
+        "oy": -222
+      },
+      {
+        "src": 4,
+        "x": 600,
+        "y": 1142,
+        "w": 205,
+        "h": 221,
+        "ox": -84,
+        "oy": -220
+      },
+      {
+        "src": 5,
+        "x": 807,
+        "y": 1142,
+        "w": 211,
+        "h": 220,
+        "ox": -91,
+        "oy": -219
+      },
+      {
+        "src": 6,
+        "x": 658,
+        "y": 915,
+        "w": 221,
+        "h": 224,
+        "ox": -101,
+        "oy": -230
+      },
+      {
+        "src": 7,
+        "x": 2,
+        "y": 232,
+        "w": 226,
+        "h": 226,
+        "ox": -105,
+        "oy": -241
+      },
+      {
+        "src": 8,
+        "x": 416,
+        "y": 2,
+        "w": 224,
+        "h": 227,
+        "ox": -104,
+        "oy": -250
+      },
+      {
+        "src": 9,
+        "x": 642,
+        "y": 2,
+        "w": 220,
+        "h": 227,
+        "ox": -102,
+        "oy": -249
+      },
+      {
+        "src": 10,
+        "x": 2,
+        "y": 2,
+        "w": 211,
+        "h": 228,
+        "ox": -95,
+        "oy": -244
+      },
+      {
+        "src": 11,
+        "x": 215,
+        "y": 2,
+        "w": 199,
+        "h": 228,
+        "ox": -85,
+        "oy": -231
+      },
+      {
+        "src": 12,
+        "x": 2,
+        "y": 1142,
+        "w": 194,
+        "h": 224,
+        "ox": -81,
+        "oy": -223
+      },
+      {
+        "src": 13,
+        "x": 400,
+        "y": 1142,
+        "w": 198,
+        "h": 223,
+        "ox": -86,
+        "oy": -222
+      },
+      {
+        "src": 14,
+        "x": 656,
+        "y": 688,
+        "w": 206,
+        "h": 225,
+        "ox": -94,
+        "oy": -224
+      },
+      {
+        "src": 15,
+        "x": 441,
+        "y": 688,
+        "w": 213,
+        "h": 225,
+        "ox": -99,
+        "oy": -224
+      },
+      {
+        "src": 16,
+        "x": 2,
+        "y": 688,
+        "w": 220,
+        "h": 225,
+        "ox": -104,
+        "oy": -224
+      },
+      {
+        "src": 17,
+        "x": 434,
+        "y": 915,
+        "w": 222,
+        "h": 224,
+        "ox": -104,
+        "oy": -223
+      },
+      {
+        "src": 18,
+        "x": 224,
+        "y": 688,
+        "w": 215,
+        "h": 225,
+        "ox": -94,
+        "oy": -224
+      },
+      {
+        "src": 19,
+        "x": 667,
+        "y": 232,
+        "w": 209,
+        "h": 226,
+        "ox": -87,
+        "oy": -225
+      },
+      {
+        "src": 20,
+        "x": 2,
+        "y": 460,
+        "w": 206,
+        "h": 226,
+        "ox": -81,
+        "oy": -225
+      },
+      {
+        "src": 21,
+        "x": 452,
+        "y": 232,
+        "w": 213,
+        "h": 226,
+        "ox": -86,
+        "oy": -225
+      },
+      {
+        "src": 22,
+        "x": 848,
+        "y": 460,
+        "w": 221,
+        "h": 225,
+        "ox": -93,
+        "oy": -224
+      },
+      {
+        "src": 23,
+        "x": 201,
+        "y": 915,
+        "w": 231,
+        "h": 224,
+        "ox": -103,
+        "oy": -223
+      },
+      {
+        "src": 24,
+        "x": 613,
+        "y": 460,
+        "w": 233,
+        "h": 225,
+        "ox": -105,
+        "oy": -224
+      },
+      {
+        "src": 25,
+        "x": 864,
+        "y": 2,
+        "w": 232,
+        "h": 226,
+        "ox": -104,
+        "oy": -225
+      },
+      {
+        "src": 26,
+        "x": 230,
+        "y": 232,
+        "w": 220,
+        "h": 226,
+        "ox": -94,
+        "oy": -225
+      },
+      {
+        "src": 27,
+        "x": 878,
+        "y": 232,
+        "w": 207,
+        "h": 226,
+        "ox": -82,
+        "oy": -225
+      },
+      {
+        "src": 28,
+        "x": 210,
+        "y": 460,
+        "w": 200,
+        "h": 226,
+        "ox": -76,
+        "oy": -225
+      },
+      {
+        "src": 29,
+        "x": 412,
+        "y": 460,
+        "w": 199,
+        "h": 226,
+        "ox": -76,
+        "oy": -225
+      }
+    ]
+  },
+  "study": {
+    "pose": "study",
+    "file": "/pippin/poses/study.webp",
+    "poster": "/pippin/poses/study-poster.webp",
+    "posterFrame": 18,
+    "mode": "loop",
+    "role": "ambient",
+    "fps": 10.0,
+    "frameMs": 100.0,
+    "canvas": {
+      "w": 340,
+      "h": 299
+    },
+    "anchor": {
+      "x": 164,
+      "y": 292
+    },
+    "aspect": 1.137124,
+    "maxDisplayHeight": 156.0,
+    "textureScale": 0.9574,
+    "sourceScale": 1.004478,
+    "pingPong": false,
+    "crossFadeFrames": 3,
+    "frames": [
+      {
+        "src": 0,
+        "x": 195,
+        "y": 651,
+        "w": 190,
+        "h": 214,
+        "ox": -65,
+        "oy": -213
+      },
+      {
+        "src": 1,
+        "x": 387,
+        "y": 651,
+        "w": 190,
+        "h": 214,
+        "ox": -65,
+        "oy": -213
+      },
+      {
+        "src": 2,
+        "x": 196,
+        "y": 2,
+        "w": 190,
+        "h": 215,
+        "ox": -65,
+        "oy": -214
+      },
+      {
+        "src": 3,
+        "x": 579,
+        "y": 651,
+        "w": 190,
+        "h": 214,
+        "ox": -66,
+        "oy": -213
+      },
+      {
+        "src": 4,
+        "x": 771,
+        "y": 651,
+        "w": 190,
+        "h": 214,
+        "ox": -67,
+        "oy": -213
+      },
+      {
+        "src": 5,
+        "x": 963,
+        "y": 651,
+        "w": 190,
+        "h": 214,
+        "ox": -68,
+        "oy": -213
+      },
+      {
+        "src": 6,
+        "x": 1347,
+        "y": 651,
+        "w": 189,
+        "h": 214,
+        "ox": -69,
+        "oy": -213
+      },
+      {
+        "src": 7,
+        "x": 1155,
+        "y": 651,
+        "w": 190,
+        "h": 214,
+        "ox": -70,
+        "oy": -213
+      },
+      {
+        "src": 8,
+        "x": 1088,
+        "y": 435,
+        "w": 191,
+        "h": 214,
+        "ox": -71,
+        "oy": -213
+      },
+      {
+        "src": 9,
+        "x": 1281,
+        "y": 435,
+        "w": 191,
+        "h": 214,
+        "ox": -71,
+        "oy": -213
+      },
+      {
+        "src": 10,
+        "x": 1474,
+        "y": 435,
+        "w": 191,
+        "h": 214,
+        "ox": -71,
+        "oy": -213
+      },
+      {
+        "src": 11,
+        "x": 2,
+        "y": 651,
+        "w": 191,
+        "h": 214,
+        "ox": -71,
+        "oy": -213
+      },
+      {
+        "src": 12,
+        "x": 2,
+        "y": 2,
+        "w": 192,
+        "h": 215,
+        "ox": -70,
+        "oy": -214
+      },
+      {
+        "src": 13,
+        "x": 884,
+        "y": 435,
+        "w": 202,
+        "h": 214,
+        "ox": -77,
+        "oy": -213
+      },
+      {
+        "src": 14,
+        "x": 675,
+        "y": 435,
+        "w": 207,
+        "h": 214,
+        "ox": -81,
+        "oy": -213
+      },
+      {
+        "src": 15,
+        "x": 459,
+        "y": 435,
+        "w": 214,
+        "h": 214,
+        "ox": -86,
+        "oy": -213
+      },
+      {
+        "src": 16,
+        "x": 234,
+        "y": 435,
+        "w": 223,
+        "h": 214,
+        "ox": -93,
+        "oy": -213
+      },
+      {
+        "src": 17,
+        "x": 2,
+        "y": 435,
+        "w": 230,
+        "h": 214,
+        "ox": -98,
+        "oy": -213
+      },
+      {
+        "src": 18,
+        "x": 1494,
+        "y": 219,
+        "w": 238,
+        "h": 214,
+        "ox": -104,
+        "oy": -213
+      },
+      {
+        "src": 19,
+        "x": 1250,
+        "y": 219,
+        "w": 242,
+        "h": 214,
+        "ox": -108,
+        "oy": -213
+      },
+      {
+        "src": 20,
+        "x": 1003,
+        "y": 219,
+        "w": 245,
+        "h": 214,
+        "ox": -111,
+        "oy": -213
+      },
+      {
+        "src": 21,
+        "x": 253,
+        "y": 219,
+        "w": 248,
+        "h": 214,
+        "ox": -115,
+        "oy": -213
+      },
+      {
+        "src": 22,
+        "x": 503,
+        "y": 219,
+        "w": 248,
+        "h": 214,
+        "ox": -116,
+        "oy": -213
+      },
+      {
+        "src": 23,
+        "x": 388,
+        "y": 2,
+        "w": 251,
+        "h": 214,
+        "ox": -121,
+        "oy": -213
+      },
+      {
+        "src": 24,
+        "x": 1147,
+        "y": 2,
+        "w": 250,
+        "h": 214,
+        "ox": -122,
+        "oy": -213
+      },
+      {
+        "src": 25,
+        "x": 641,
+        "y": 2,
+        "w": 251,
+        "h": 214,
+        "ox": -126,
+        "oy": -213
+      },
+      {
+        "src": 26,
+        "x": 1399,
+        "y": 2,
+        "w": 249,
+        "h": 214,
+        "ox": -126,
+        "oy": -213
+      },
+      {
+        "src": 27,
+        "x": 2,
+        "y": 219,
+        "w": 249,
+        "h": 214,
+        "ox": -127,
+        "oy": -213
+      },
+      {
+        "src": 28,
+        "x": 753,
+        "y": 219,
+        "w": 248,
+        "h": 214,
+        "ox": -129,
+        "oy": -213
+      },
+      {
+        "src": 29,
+        "x": 894,
+        "y": 2,
+        "w": 251,
+        "h": 214,
+        "ox": -133,
+        "oy": -213
+      }
+    ]
+  },
+  "tired": {
+    "pose": "tired",
+    "file": "/pippin/poses/tired.webp",
+    "poster": "/pippin/poses/tired-poster.webp",
+    "posterFrame": 19,
+    "mode": "loop",
+    "role": "ambient",
+    "fps": 10.0,
+    "frameMs": 100.0,
+    "canvas": {
+      "w": 422,
+      "h": 371
+    },
+    "anchor": {
+      "x": 203,
+      "y": 363
+    },
+    "aspect": 1.137466,
+    "maxDisplayHeight": 201.0,
+    "textureScale": 0.9223,
+    "sourceScale": 1.005078,
+    "pingPong": false,
+    "crossFadeFrames": 3,
+    "frames": [
+      {
+        "src": 0,
+        "x": 243,
+        "y": 925,
+        "w": 234,
+        "h": 272,
+        "ox": -90,
+        "oy": -272
+      },
+      {
+        "src": 1,
+        "x": 479,
+        "y": 925,
+        "w": 232,
+        "h": 272,
+        "ox": -88,
+        "oy": -272
+      },
+      {
+        "src": 2,
+        "x": 713,
+        "y": 925,
+        "w": 232,
+        "h": 272,
+        "ox": -88,
+        "oy": -272
+      },
+      {
+        "src": 3,
+        "x": 1711,
+        "y": 643,
+        "w": 233,
+        "h": 273,
+        "ox": -88,
+        "oy": -273
+      },
+      {
+        "src": 4,
+        "x": 749,
+        "y": 643,
+        "w": 233,
+        "h": 274,
+        "ox": -88,
+        "oy": -274
+      },
+      {
+        "src": 5,
+        "x": 984,
+        "y": 643,
+        "w": 233,
+        "h": 274,
+        "ox": -88,
+        "oy": -274
+      },
+      {
+        "src": 6,
+        "x": 512,
+        "y": 643,
+        "w": 235,
+        "h": 274,
+        "ox": -89,
+        "oy": -274
+      },
+      {
+        "src": 7,
+        "x": 1473,
+        "y": 643,
+        "w": 236,
+        "h": 273,
+        "ox": -89,
+        "oy": -273
+      },
+      {
+        "src": 8,
+        "x": 2,
+        "y": 925,
+        "w": 239,
+        "h": 272,
+        "ox": -90,
+        "oy": -272
+      },
+      {
+        "src": 9,
+        "x": 947,
+        "y": 925,
+        "w": 243,
+        "h": 271,
+        "ox": -91,
+        "oy": -271
+      },
+      {
+        "src": 10,
+        "x": 1192,
+        "y": 925,
+        "w": 244,
+        "h": 270,
+        "ox": -91,
+        "oy": -270
+      },
+      {
+        "src": 11,
+        "x": 1689,
+        "y": 925,
+        "w": 247,
+        "h": 269,
+        "ox": -92,
+        "oy": -269
+      },
+      {
+        "src": 12,
+        "x": 1438,
+        "y": 925,
+        "w": 249,
+        "h": 269,
+        "ox": -93,
+        "oy": -269
+      },
+      {
+        "src": 13,
+        "x": 1219,
+        "y": 643,
+        "w": 252,
+        "h": 273,
+        "ox": -94,
+        "oy": -273
+      },
+      {
+        "src": 14,
+        "x": 257,
+        "y": 643,
+        "w": 253,
+        "h": 276,
+        "ox": -94,
+        "oy": -276
+      },
+      {
+        "src": 15,
+        "x": 2,
+        "y": 643,
+        "w": 253,
+        "h": 280,
+        "ox": -94,
+        "oy": -280
+      },
+      {
+        "src": 16,
+        "x": 1557,
+        "y": 334,
+        "w": 255,
+        "h": 285,
+        "ox": -95,
+        "oy": -285
+      },
+      {
+        "src": 17,
+        "x": 1299,
+        "y": 334,
+        "w": 256,
+        "h": 288,
+        "ox": -95,
+        "oy": -288
+      },
+      {
+        "src": 18,
+        "x": 1040,
+        "y": 334,
+        "w": 257,
+        "h": 293,
+        "ox": -96,
+        "oy": -293
+      },
+      {
+        "src": 19,
+        "x": 781,
+        "y": 334,
+        "w": 257,
+        "h": 296,
+        "ox": -96,
+        "oy": -296
+      },
+      {
+        "src": 20,
+        "x": 522,
+        "y": 334,
+        "w": 257,
+        "h": 299,
+        "ox": -96,
+        "oy": -299
+      },
+      {
+        "src": 21,
+        "x": 263,
+        "y": 334,
+        "w": 257,
+        "h": 304,
+        "ox": -96,
+        "oy": -304
+      },
+      {
+        "src": 22,
+        "x": 2,
+        "y": 334,
+        "w": 259,
+        "h": 307,
+        "ox": -95,
+        "oy": -307
+      },
+      {
+        "src": 23,
+        "x": 1650,
+        "y": 2,
+        "w": 264,
+        "h": 310,
+        "ox": -95,
+        "oy": -310
+      },
+      {
+        "src": 24,
+        "x": 1382,
+        "y": 2,
+        "w": 266,
+        "h": 314,
+        "ox": -94,
+        "oy": -314
+      },
+      {
+        "src": 25,
+        "x": 1110,
+        "y": 2,
+        "w": 270,
+        "h": 316,
+        "ox": -94,
+        "oy": -316
+      },
+      {
+        "src": 26,
+        "x": 833,
+        "y": 2,
+        "w": 275,
+        "h": 322,
+        "ox": -93,
+        "oy": -322
+      },
+      {
+        "src": 27,
+        "x": 553,
+        "y": 2,
+        "w": 278,
+        "h": 325,
+        "ox": -92,
+        "oy": -325
+      },
+      {
+        "src": 28,
+        "x": 272,
+        "y": 2,
+        "w": 279,
+        "h": 328,
+        "ox": -92,
+        "oy": -328
+      },
+      {
+        "src": 29,
+        "x": 2,
+        "y": 2,
+        "w": 268,
+        "h": 330,
+        "ox": -91,
+        "oy": -330
+      }
+    ]
+  },
+  "streak": {
+    "pose": "streak",
+    "file": "/pippin/poses/streak.webp",
+    "poster": "/pippin/poses/streak-poster.webp",
+    "posterFrame": 15,
+    "mode": "loop",
+    "role": "ambient",
+    "fps": 10.0,
+    "frameMs": 100.0,
+    "canvas": {
+      "w": 303,
+      "h": 267
+    },
+    "anchor": {
+      "x": 146,
+      "y": 261
+    },
+    "aspect": 1.134831,
+    "maxDisplayHeight": 144.0,
+    "textureScale": 0.9283,
+    "sourceScale": 0.954881,
+    "pingPong": false,
+    "crossFadeFrames": 2,
+    "frames": [
+      {
+        "src": 0,
+        "x": 470,
+        "y": 579,
+        "w": 222,
+        "h": 188,
+        "ox": -123,
+        "oy": -187
+      },
+      {
+        "src": 1,
+        "x": 230,
+        "y": 1522,
+        "w": 223,
+        "h": 185,
+        "ox": -123,
+        "oy": -182
+      },
+      {
+        "src": 2,
+        "x": 455,
+        "y": 1709,
+        "w": 224,
+        "h": 182,
+        "ox": -123,
+        "oy": -179
+      },
+      {
+        "src": 3,
+        "x": 472,
+        "y": 959,
+        "w": 229,
+        "h": 186,
+        "ox": -125,
+        "oy": -183
+      },
+      {
+        "src": 4,
+        "x": 475,
+        "y": 197,
+        "w": 230,
+        "h": 189,
+        "ox": -124,
+        "oy": -187
+      },
+      {
+        "src": 5,
+        "x": 238,
+        "y": 959,
+        "w": 232,
+        "h": 186,
+        "ox": -124,
+        "oy": -185
+      },
+      {
+        "src": 6,
+        "x": 454,
+        "y": 1147,
+        "w": 234,
+        "h": 185,
+        "ox": -124,
+        "oy": -181
+      },
+      {
+        "src": 7,
+        "x": 2,
+        "y": 197,
+        "w": 236,
+        "h": 189,
+        "ox": -124,
+        "oy": -184
+      },
+      {
+        "src": 8,
+        "x": 2,
+        "y": 2,
+        "w": 235,
+        "h": 193,
+        "ox": -123,
+        "oy": -188
+      },
+      {
+        "src": 9,
+        "x": 240,
+        "y": 197,
+        "w": 233,
+        "h": 189,
+        "ox": -123,
+        "oy": -184
+      },
+      {
+        "src": 10,
+        "x": 237,
+        "y": 1335,
+        "w": 231,
+        "h": 185,
+        "ox": -123,
+        "oy": -180
+      },
+      {
+        "src": 11,
+        "x": 2,
+        "y": 1522,
+        "w": 226,
+        "h": 185,
+        "ox": -123,
+        "oy": -182
+      },
+      {
+        "src": 12,
+        "x": 2,
+        "y": 388,
+        "w": 224,
+        "h": 189,
+        "ox": -123,
+        "oy": -186
+      },
+      {
+        "src": 13,
+        "x": 2,
+        "y": 769,
+        "w": 222,
+        "h": 188,
+        "ox": -123,
+        "oy": -188
+      },
+      {
+        "src": 14,
+        "x": 226,
+        "y": 769,
+        "w": 221,
+        "h": 188,
+        "ox": -123,
+        "oy": -186
+      },
+      {
+        "src": 15,
+        "x": 455,
+        "y": 1522,
+        "w": 223,
+        "h": 185,
+        "ox": -123,
+        "oy": -182
+      },
+      {
+        "src": 16,
+        "x": 229,
+        "y": 1709,
+        "w": 224,
+        "h": 183,
+        "ox": -122,
+        "oy": -180
+      },
+      {
+        "src": 17,
+        "x": 449,
+        "y": 769,
+        "w": 227,
+        "h": 187,
+        "ox": -123,
+        "oy": -185
+      },
+      {
+        "src": 18,
+        "x": 237,
+        "y": 579,
+        "w": 231,
+        "h": 188,
+        "ox": -123,
+        "oy": -187
+      },
+      {
+        "src": 19,
+        "x": 2,
+        "y": 1335,
+        "w": 233,
+        "h": 185,
+        "ox": -123,
+        "oy": -185
+      },
+      {
+        "src": 20,
+        "x": 2,
+        "y": 959,
+        "w": 234,
+        "h": 186,
+        "ox": -123,
+        "oy": -181
+      },
+      {
+        "src": 21,
+        "x": 2,
+        "y": 579,
+        "w": 233,
+        "h": 188,
+        "ox": -121,
+        "oy": -183
+      },
+      {
+        "src": 22,
+        "x": 239,
+        "y": 2,
+        "w": 232,
+        "h": 193,
+        "ox": -121,
+        "oy": -187
+      },
+      {
+        "src": 23,
+        "x": 473,
+        "y": 2,
+        "w": 230,
+        "h": 190,
+        "ox": -121,
+        "oy": -185
+      },
+      {
+        "src": 24,
+        "x": 470,
+        "y": 1335,
+        "w": 228,
+        "h": 185,
+        "ox": -122,
+        "oy": -181
+      },
+      {
+        "src": 25,
+        "x": 2,
+        "y": 1709,
+        "w": 225,
+        "h": 183,
+        "ox": -122,
+        "oy": -180
+      },
+      {
+        "src": 26,
+        "x": 2,
+        "y": 1147,
+        "w": 225,
+        "h": 186,
+        "ox": -123,
+        "oy": -184
+      },
+      {
+        "src": 27,
+        "x": 228,
+        "y": 388,
+        "w": 222,
+        "h": 189,
+        "ox": -123,
+        "oy": -188
+      },
+      {
+        "src": 28,
+        "x": 452,
+        "y": 388,
+        "w": 222,
+        "h": 189,
+        "ox": -123,
+        "oy": -188
+      },
+      {
+        "src": 29,
+        "x": 229,
+        "y": 1147,
+        "w": 223,
+        "h": 186,
+        "ox": -123,
+        "oy": -184
+      }
+    ]
+  },
+  "lightbulb": {
+    "pose": "lightbulb",
+    "file": "/pippin/poses/lightbulb.webp",
+    "poster": "/pippin/poses/lightbulb-poster.webp",
+    "posterFrame": 15,
+    "mode": "once",
+    "role": "reaction",
+    "fps": 10.0,
+    "frameMs": 100.0,
+    "canvas": {
+      "w": 290,
+      "h": 255
+    },
+    "anchor": {
+      "x": 140,
+      "y": 249
+    },
+    "aspect": 1.137255,
+    "maxDisplayHeight": 144.0,
+    "textureScale": 0.8858,
+    "sourceScale": 1.005078,
+    "pingPong": false,
+    "crossFadeFrames": 0,
+    "frames": [
+      {
+        "src": 0,
+        "x": 2,
+        "y": 693,
+        "w": 161,
+        "h": 189,
+        "ox": -62,
+        "oy": -188
+      },
+      {
+        "src": 1,
+        "x": 165,
+        "y": 693,
+        "w": 161,
+        "h": 189,
+        "ox": -62,
+        "oy": -188
+      },
+      {
+        "src": 2,
+        "x": 328,
+        "y": 693,
+        "w": 161,
+        "h": 189,
+        "ox": -62,
+        "oy": -188
+      },
+      {
+        "src": 3,
+        "x": 491,
+        "y": 693,
+        "w": 160,
+        "h": 189,
+        "ox": -61,
+        "oy": -188
+      },
+      {
+        "src": 4,
+        "x": 653,
+        "y": 693,
+        "w": 160,
+        "h": 189,
+        "ox": -61,
+        "oy": -188
+      },
+      {
+        "src": 5,
+        "x": 815,
+        "y": 693,
+        "w": 162,
+        "h": 188,
+        "ox": -64,
+        "oy": -187
+      },
+      {
+        "src": 6,
+        "x": 1160,
+        "y": 693,
+        "w": 172,
+        "h": 184,
+        "ox": -76,
+        "oy": -183
+      },
+      {
+        "src": 7,
+        "x": 979,
+        "y": 693,
+        "w": 179,
+        "h": 184,
+        "ox": -83,
+        "oy": -183
+      },
+      {
+        "src": 8,
+        "x": 1403,
+        "y": 467,
+        "w": 179,
+        "h": 191,
+        "ox": -79,
+        "oy": -190
+      },
+      {
+        "src": 9,
+        "x": 1226,
+        "y": 467,
+        "w": 175,
+        "h": 193,
+        "ox": -73,
+        "oy": -192
+      },
+      {
+        "src": 10,
+        "x": 1049,
+        "y": 467,
+        "w": 175,
+        "h": 195,
+        "ox": -71,
+        "oy": -194
+      },
+      {
+        "src": 11,
+        "x": 2,
+        "y": 467,
+        "w": 228,
+        "h": 224,
+        "ox": -123,
+        "oy": -223
+      },
+      {
+        "src": 12,
+        "x": 2,
+        "y": 2,
+        "w": 243,
+        "h": 231,
+        "ox": -140,
+        "oy": -229
+      },
+      {
+        "src": 13,
+        "x": 247,
+        "y": 2,
+        "w": 240,
+        "h": 230,
+        "ox": -140,
+        "oy": -229
+      },
+      {
+        "src": 14,
+        "x": 724,
+        "y": 2,
+        "w": 232,
+        "h": 230,
+        "ox": -135,
+        "oy": -229
+      },
+      {
+        "src": 15,
+        "x": 489,
+        "y": 2,
+        "w": 233,
+        "h": 230,
+        "ox": -139,
+        "oy": -229
+      },
+      {
+        "src": 16,
+        "x": 958,
+        "y": 2,
+        "w": 230,
+        "h": 230,
+        "ox": -138,
+        "oy": -229
+      },
+      {
+        "src": 17,
+        "x": 1190,
+        "y": 2,
+        "w": 230,
+        "h": 230,
+        "ox": -139,
+        "oy": -229
+      },
+      {
+        "src": 18,
+        "x": 1155,
+        "y": 235,
+        "w": 226,
+        "h": 230,
+        "ox": -137,
+        "oy": -229
+      },
+      {
+        "src": 19,
+        "x": 1422,
+        "y": 2,
+        "w": 229,
+        "h": 230,
+        "ox": -140,
+        "oy": -229
+      },
+      {
+        "src": 20,
+        "x": 2,
+        "y": 235,
+        "w": 229,
+        "h": 230,
+        "ox": -140,
+        "oy": -229
+      },
+      {
+        "src": 21,
+        "x": 233,
+        "y": 235,
+        "w": 229,
+        "h": 230,
+        "ox": -140,
+        "oy": -229
+      },
+      {
+        "src": 22,
+        "x": 695,
+        "y": 235,
+        "w": 228,
+        "h": 230,
+        "ox": -140,
+        "oy": -229
+      },
+      {
+        "src": 23,
+        "x": 925,
+        "y": 235,
+        "w": 228,
+        "h": 230,
+        "ox": -140,
+        "oy": -229
+      },
+      {
+        "src": 24,
+        "x": 464,
+        "y": 235,
+        "w": 229,
+        "h": 230,
+        "ox": -140,
+        "oy": -229
+      },
+      {
+        "src": 25,
+        "x": 1383,
+        "y": 235,
+        "w": 201,
+        "h": 230,
+        "ox": -110,
+        "oy": -229
+      },
+      {
+        "src": 26,
+        "x": 840,
+        "y": 467,
+        "w": 207,
+        "h": 211,
+        "ox": -111,
+        "oy": -210
+      },
+      {
+        "src": 27,
+        "x": 641,
+        "y": 467,
+        "w": 197,
+        "h": 214,
+        "ox": -98,
+        "oy": -213
+      },
+      {
+        "src": 28,
+        "x": 438,
+        "y": 467,
+        "w": 201,
+        "h": 218,
+        "ox": -101,
+        "oy": -217
+      },
+      {
+        "src": 29,
+        "x": 232,
+        "y": 467,
+        "w": 204,
+        "h": 220,
+        "ox": -104,
+        "oy": -219
+      }
+    ]
   }
 } as const satisfies Partial<Record<string, PoseAtlas>>;
+
+// Role of every RedPanda pose: ambient poses loop forever (safe on ambient
+// screens); reaction poses play once and hold their last frame, so screens
+// that keep them mounted must handle onDone (see pose-atlas.test.ts).
+export const POSE_ROLES = {
+  "idle": "ambient",
+  "welcome": "ambient",
+  "explorer": "ambient",
+  "study": "ambient",
+  "streak": "ambient",
+  "celebration": "reaction",
+  "lightbulb": "reaction",
+  "encourage": "ambient",
+  "reassure": "reaction",
+  "tired": "ambient",
+  "rest": "ambient",
+  "walk": "ambient",
+  "dance": "reaction",
+  "cheer": "ambient",
+  "lost": "ambient"
+} as const satisfies Record<string, PoseRole>;
 
 export type PoseAtlasId = keyof typeof POSE_ATLASES;
 
 export function getPoseAtlas(pose: string): PoseAtlas | undefined {
   return (POSE_ATLASES as Record<string, PoseAtlas | undefined>)[pose];
+}
+
+export function getPoseRole(pose: string): PoseRole | undefined {
+  return (POSE_ROLES as Record<string, PoseRole | undefined>)[pose];
 }
