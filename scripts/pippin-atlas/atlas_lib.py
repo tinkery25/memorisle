@@ -262,6 +262,30 @@ def _largest_component(mask: np.ndarray) -> np.ndarray:
     return out
 
 
+def _rgb_to_hsv(rgb: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Vectorised RGB (0-255) -> hue degrees [0,360), saturation [0,1], value [0,1]."""
+    f = np.clip(np.asarray(rgb, dtype=np.float64), 0.0, 255.0)
+    r, g, b = f[..., 0], f[..., 1], f[..., 2]
+    mx = np.max(f, axis=-1)
+    mn = np.min(f, axis=-1)
+    delta = mx - mn
+    hue = np.zeros_like(mx)
+    nz = delta > 1e-6
+    rmax = (mx == r) & nz
+    gmax = (mx == g) & nz & ~rmax
+    bmax = (mx == b) & nz & ~rmax & ~gmax
+    hue[rmax] = ((g[rmax] - b[rmax]) / delta[rmax]) % 6.0
+    hue[gmax] = (b[gmax] - r[gmax]) / delta[gmax] + 2.0
+    hue[bmax] = (r[bmax] - g[bmax]) / delta[bmax] + 4.0
+    hue = (hue * 60.0) % 360.0
+    sat = np.where(mx > 1e-6, delta / np.maximum(mx, 1e-6), 0.0)
+    return hue, sat, mx / 255.0
+
+
+def _hue_distance(hue: np.ndarray, target: float) -> np.ndarray:
+    return np.abs(((hue - target + 180.0) % 360.0) - 180.0)
+
+
 def _despill_green(rgb: np.ndarray) -> np.ndarray:
     """Clamp excess green above max(red, blue), preserving yellow/gold hues."""
     out = rgb.copy()
@@ -270,15 +294,45 @@ def _despill_green(rgb: np.ndarray) -> np.ndarray:
     return out
 
 
-def _matte_soft(rgb: np.ndarray, key: np.ndarray, noise: float, full: float, despill: str) -> np.ndarray:
+def _matte_soft(
+    rgb: np.ndarray,
+    key: np.ndarray,
+    noise: float,
+    full: float,
+    despill: str,
+    spill_full: float | None = None,
+    hue_margin: float = 60.0,
+) -> np.ndarray:
     f = rgb.astype(np.float64)
     d = np.sqrt(((f - key) ** 2).sum(axis=2))
-    alpha = np.clip((d - noise) / max(1e-6, full - noise), 0.0, 1.0)
+    use_hue_band = despill == "key-hue" or spill_full is not None
+    key_hue = 0.0
+    if use_hue_band:
+        key_hue = float(_rgb_to_hsv(np.asarray(key, dtype=np.float64).reshape(1, 3))[0][0])
+        src_hue, src_sat, _ = _rgb_to_hsv(f)
+        in_key_band = (_hue_distance(src_hue, key_hue) <= hue_margin) & (src_sat > 0.15)
+        if spill_full is not None:
+            ramp = np.where(in_key_band, float(spill_full), float(full))
+        else:
+            ramp = np.full_like(d, float(full))
+        alpha = np.clip((d - noise) / np.maximum(1e-6, ramp - noise), 0.0, 1.0)
+    else:
+        alpha = np.clip((d - noise) / max(1e-6, full - noise), 0.0, 1.0)
     out = f.copy()
     partial = (alpha > 0.001) & (alpha < 0.999)
     out[partial] = key + (f[partial] - key) / alpha[partial][:, None]
+    out = np.clip(out, 0.0, 255.0)
     if despill == "green":
         out = _despill_green(out)
+    elif despill == "key-hue":
+        # Only touch pixels still sitting in the sampled key's green hue band;
+        # warmer flame yellow-green / yellow / orange is preserved untouched.
+        out_hue, out_sat, _ = _rgb_to_hsv(out)
+        in_key_band = (_hue_distance(out_hue, key_hue) <= hue_margin) & (out_sat > 0.15)
+        limit = np.maximum(out[..., 0], out[..., 2])
+        out[..., 1] = np.where(in_key_band, np.minimum(out[..., 1], limit), out[..., 1])
+    elif despill not in ("none", ""):
+        raise ValueError(f"unknown despill mode: {despill}")
     alpha8 = np.clip(alpha * 255.0 + 0.5, 0, 255).astype(np.uint8)
     rgba = np.zeros((*rgb.shape[:2], 4), dtype=np.uint8)
     rgba[..., :3] = np.clip(out + 0.5, 0, 255).astype(np.uint8)
@@ -356,13 +410,24 @@ def apply_matte(frame: np.ndarray, key: np.ndarray, matte: dict[str, Any]) -> np
     kind = matte.get("kind", "soft")
     despill = str(matte.get("despill", "green"))
     if kind == "soft":
-        return _matte_soft(
+        rgba = _matte_soft(
             frame,
             key,
             float(matte.get("noiseFloor", 36)),
             float(matte.get("fullDistance", 120)),
             despill,
+            float(matte["spillFullDistance"]) if matte.get("spillFullDistance") is not None else None,
+            float(matte.get("despillHueMargin", 60)),
         )
+        tint = matte.get("tintFloatingMarks")
+        if tint:
+            rgba = tint_floating_marks(
+                rgba,
+                tint.get("color", [96, 88, 74]),
+                int(tint.get("alphaThreshold", 16)),
+                int(tint.get("minPixels", 10)),
+            )
+        return rgba
     if kind == "soft-glow-protected":
         return _matte_soft_glow_protected(
             frame,
@@ -375,6 +440,66 @@ def apply_matte(frame: np.ndarray, key: np.ndarray, matte: dict[str, Any]) -> np
     if kind == "hard-subject":
         return _matte_hard_subject(frame, key, float(matte.get("backgroundThreshold", 120)), despill)
     raise ValueError(f"unknown matte kind: {kind}")
+
+
+def floating_mark_mask(alpha: np.ndarray, alpha_threshold: int = 16, min_pixels: int = 10) -> np.ndarray:
+    """Mask of floating foreground marks (everything except the largest body component).
+
+    Used by clip-specific matte polish (e.g. tired's floating Z marks): the
+    Pippin body is the largest connected alpha component; separate glyphs such
+    as Z marks are disconnected components, filtered to drop tiny key noise.
+    """
+    mask = alpha >= int(alpha_threshold)
+    h, w = mask.shape
+    seen = np.zeros_like(mask, dtype=bool)
+    components: list[list[tuple[int, int]]] = []
+    for y in range(h):
+        for x in range(w):
+            if not mask[y, x] or seen[y, x]:
+                continue
+            queue: deque[tuple[int, int]] = deque([(y, x)])
+            seen[y, x] = True
+            points: list[tuple[int, int]] = []
+            while queue:
+                cy, cx = queue.popleft()
+                points.append((cy, cx))
+                if cy > 0 and mask[cy - 1, cx] and not seen[cy - 1, cx]:
+                    seen[cy - 1, cx] = True
+                    queue.append((cy - 1, cx))
+                if cy + 1 < h and mask[cy + 1, cx] and not seen[cy + 1, cx]:
+                    seen[cy + 1, cx] = True
+                    queue.append((cy + 1, cx))
+                if cx > 0 and mask[cy, cx - 1] and not seen[cy, cx - 1]:
+                    seen[cy, cx - 1] = True
+                    queue.append((cy, cx - 1))
+                if cx + 1 < w and mask[cy, cx + 1] and not seen[cy, cx + 1]:
+                    seen[cy, cx + 1] = True
+                    queue.append((cy, cx + 1))
+            components.append(points)
+    components.sort(key=len, reverse=True)
+    out = np.zeros_like(mask, dtype=bool)
+    for points in components[1:]:
+        if len(points) >= int(min_pixels):
+            for y, x in points:
+                out[y, x] = True
+    return out
+
+
+def tint_floating_marks(
+    rgba: np.ndarray,
+    color: list[int] | tuple[int, int, int],
+    alpha_threshold: int = 16,
+    min_pixels: int = 10,
+) -> np.ndarray:
+    """Recolour floating glyph marks (Z marks) in the matte, keeping alpha intact."""
+    mask = floating_mark_mask(rgba[..., 3], alpha_threshold, min_pixels)
+    if not mask.any():
+        return rgba
+    out = rgba.copy()
+    out[mask, 0] = int(color[0])
+    out[mask, 1] = int(color[1])
+    out[mask, 2] = int(color[2])
+    return out
 
 
 def feather_top_alpha(rgba: np.ndarray, feather_px: float) -> np.ndarray:

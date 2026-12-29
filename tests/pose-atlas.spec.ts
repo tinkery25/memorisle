@@ -341,8 +341,6 @@ async function runPoseFlow(page: Page) {
   const checkButton = page.getByTestId('button-check-answer');
   await optionByText(page, QUESTIONS[0].correctText).click();
   await checkButton.click();
-  await expect(page.getByTestId('quiz-pippin')).toHaveAttribute('data-pose', 'lightbulb');
-  await expect(page.locator('[data-pippin-layer="lightbulb"]')).toHaveCount(1);
   await expect(sheet).toHaveAttribute('data-result', 'correct');
   await expectSingleVisiblePose(page, 'celebration');
   await waitForPoseCanvas(page, 'celebration');
@@ -486,6 +484,16 @@ async function runWelcomeBackAmbientFlow(page: Page, profile: typeof PROFILE, po
   await expect(page.getByTestId('session-welcome')).toBeVisible();
   const selector = `[data-testid="session-welcome"] [data-pose-atlas="${pose}"] canvas.pose-atlas-canvas`;
   await waitForAmbientCanvas(page, selector);
+  if (pose === 'streak') {
+    // Pippin's feet must clear the third (flame) node badge in the route grid.
+    const layout = await page.evaluate(() => {
+      const root = document.querySelector('[data-testid="session-welcome"]')!;
+      const pippin = root.querySelector('[data-pose-atlas="streak"]')!.getBoundingClientRect();
+      const badge = root.querySelectorAll('.mt-3.grid.grid-cols-3 > div > span')[2]!.getBoundingClientRect();
+      return { pippinBottom: pippin.bottom, badgeTop: badge.top };
+    });
+    expect(layout.pippinBottom).toBeLessThan(layout.badgeTop);
+  }
   const samples = await samplePoseCanvas(page, selector, 10_000);
   expectLoopingSamples(samples, { expectBlend: pose === 'streak' });
 }

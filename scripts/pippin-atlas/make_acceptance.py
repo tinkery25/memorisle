@@ -31,6 +31,7 @@ from atlas_lib import (  # noqa: E402
     canvas_metrics,
     extract_frames,
     feather_top_alpha,
+    floating_mark_mask,
     measure_frame0,
     sample_key_color,
     transform_to_canvas,
@@ -256,6 +257,18 @@ def premultiplied(rgba: np.ndarray) -> np.ndarray:
     alpha = rgba[..., 3].astype(np.float32) / 255.0
     rgb = rgba[..., :3].astype(np.float32) * alpha[..., None]
     return np.dstack([rgb, rgba[..., 3].astype(np.float32)])
+
+
+def relative_luminance(rgb: np.ndarray | tuple[float, ...] | list[float]) -> float:
+    c = np.asarray(rgb, dtype=np.float64) / 255.0
+    c = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    return float(0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2])
+
+
+def contrast_ratio(a: np.ndarray | tuple[float, ...], b: np.ndarray | tuple[float, ...]) -> float:
+    la, lb = relative_luminance(a), relative_luminance(b)
+    hi, lo = max(la, lb), min(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
 
 
 def premultiplied_difference(a: np.ndarray, b: np.ndarray) -> float:
@@ -520,6 +533,66 @@ def main() -> int:
         if loop_seam is not None:
             clip_report["loopSeam"] = loop_seam
 
+        if pose == "tired":
+            # Z-mark legibility: measure opaque floating Z pixels (non-main
+            # connected components) before and after the matte-stage tint.
+            before_cfg = {k: v for k, v in matte_cfg.items() if k != "tintFloatingMarks"}
+            tint_cfg = matte_cfg.get("tintFloatingMarks") or {}
+            alpha_threshold = int(tint_cfg.get("alphaThreshold", 16))
+            min_pixels = int(tint_cfg.get("minPixels", 10))
+            before_frames: list[np.ndarray] = []
+            after_frames: list[np.ndarray] = []
+            for index in selected:
+                before_rgba = apply_matte(frames[index], key, before_cfg)
+                after_rgba = source_mattes[index] if "tintFloatingMarks" in matte_cfg else before_rgba
+                marks = floating_mark_mask(before_rgba[..., 3], alpha_threshold, min_pixels)
+                core = marks & (before_rgba[..., 3] >= 250)
+                if core.any():
+                    before_frames.append(before_rgba[core][:, :3].astype(np.float64))
+                    after_frames.append(after_rgba[core][:, :3].astype(np.float64))
+            if before_frames:
+                before_px = np.concatenate(before_frames, axis=0)
+                after_px = np.concatenate(after_frames, axis=0)
+                bg = np.array(LIGHT, dtype=np.float64)
+                before_med = np.median(before_px, axis=0)
+                after_med = np.median(after_px, axis=0)
+                before_frame_medians = [contrast_ratio(np.median(chunk, axis=0), bg) for chunk in before_frames]
+                after_frame_medians = [contrast_ratio(np.median(chunk, axis=0), bg) for chunk in after_frames]
+                before_px_contrasts = np.array([contrast_ratio(px, bg) for px in before_px])
+                after_px_contrasts = np.array([contrast_ratio(px, bg) for px in after_px])
+                clip_report["zMarkContrast"] = {
+                    "background": "#F5F0E6",
+                    "threshold": 3.0,
+                    "method": (
+                        "WCAG 2.1 relative-luminance contrast of opaque (alpha >= 250) floating Z-mark pixels "
+                        "(non-main alpha components >= minPixels) composited over #F5F0E6; median across all frames"
+                    ),
+                    "opaqueZPixels": int(len(before_px)),
+                    "before": {
+                        "medianColor": [round(float(v), 1) for v in before_med],
+                        "contrast": round(contrast_ratio(before_med, bg), 2),
+                        "pixelContrastMin": round(float(before_px_contrasts.min()), 2),
+                        "pixelContrastMax": round(float(before_px_contrasts.max()), 2),
+                        "frameMedianContrastMin": round(float(min(before_frame_medians)), 2),
+                        "frameMedianContrastMax": round(float(max(before_frame_medians)), 2),
+                    },
+                    "after": {
+                        "medianColor": [round(float(v), 1) for v in after_med],
+                        "tintColor": tint_cfg.get("color"),
+                        "contrast": round(contrast_ratio(after_med, bg), 2),
+                        "pixelContrastMin": round(float(after_px_contrasts.min()), 2),
+                        "pixelContrastMax": round(float(after_px_contrasts.max()), 2),
+                        "frameMedianContrastMin": round(float(min(after_frame_medians)), 2),
+                        "frameMedianContrastMax": round(float(max(after_frame_medians)), 2),
+                    },
+                    "passesThreshold": round(contrast_ratio(after_med, bg), 2) >= 3.0,
+                }
+                print(
+                    f"tired: Z mark contrast {clip_report['zMarkContrast']['before']['contrast']}:1 -> "
+                    f"{clip_report['zMarkContrast']['after']['contrast']}:1 over #F5F0E6",
+                    flush=True,
+                )
+
         if pose == "reassure":
             interior_pink_total = 0
             interior_pink_missing = 0
@@ -576,6 +649,8 @@ def main() -> int:
             "- Loop seam values: withoutCrossFade is last frame vs first frame (premultiplied RGBA 0-255); "
             "withCrossFade is the wrap of the overlapped N-K loop (study/tired 3-frame fade, streak 2-frame fade; welcome has no fade).\n"
             "- study/tired/streak/lightbulb were rescaled by the 300 KB budget; call sites above atlasSupportedDisplayHeightPx are flagged in flaggedCallSites instead of upscaled.\n"
+            "- tired: report.json includes zMarkContrast before/after over #F5F0E6; Z marks are tinted in the matte stage only.\n"
+            "- streak: matte uses a key-hue-band despill (streak.json) preserving warmer flame yellow-green; see streak-flame-frames-2-6-4x.png for the 4x edge check.\n"
         )
     (out_dir / "README.txt").write_text(readme, encoding="utf-8")
     print(f"Wrote {out_dir.relative_to(ROOT)}/report.json")

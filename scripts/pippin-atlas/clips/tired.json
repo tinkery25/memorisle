@@ -13,7 +13,8 @@
     "kind": "soft",
     "noiseFloor": 36,
     "fullDistance": 120,
-    "despill": "green"
+    "despill": "green",
+    "tintFloatingMarks": { "color": [96, 88, 74], "alphaThreshold": 16, "minPixels": 10 }
   },
   "featherTopPx": 0,
   "webp": { "quality": 72, "method": 4, "minQuality": 52, "alphaQuality": 75, "maxBytes": 307200 }

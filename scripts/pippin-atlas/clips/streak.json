@@ -14,7 +14,9 @@
     "kind": "soft",
     "noiseFloor": 36,
     "fullDistance": 120,
-    "despill": "green"
+    "despill": "key-hue",
+    "despillHueMargin": 60,
+    "spillFullDistance": 260
   },
   "featherTopPx": 0,
   "webp": { "quality": 72, "method": 4, "minQuality": 52, "alphaQuality": 75, "maxBytes": 307200 }
