@@ -55,6 +55,20 @@ export function explorerDistanceToFrame(segment: GallopSegment, distanceLogical:
   return ((Math.floor(laps) % frames) + frames) % frames;
 }
 
+/**
+ * Zero-distance guard: a travel rig with no path length renders ExplorerIdle
+ * instead of running its gallop/turn cycle in place. `undefined` means the
+ * loop rig's default 360-logical-px path.
+ */
+export function hasExplorerTravel(travelCss: number | undefined): boolean {
+  return travelCss === undefined || (Number.isFinite(travelCss) && travelCss > 0);
+}
+
+/** Safe CSS travel distance for a one-way journey; non-finite input means zero travel. */
+export function explorerJourneyDistanceCss(dxCss: number, dyCss = 0): number {
+  return Number.isFinite(dxCss) && Number.isFinite(dyCss) ? Math.hypot(dxCss, dyCss) : 0;
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Atlas loading                                                              */
 /* -------------------------------------------------------------------------- */

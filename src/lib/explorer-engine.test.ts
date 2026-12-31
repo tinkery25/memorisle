@@ -7,6 +7,8 @@ import {
   TURN_FRAMES,
   createLoopTiming,
   explorerDistanceToFrame,
+  explorerJourneyDistanceCss,
+  hasExplorerTravel,
   loopClockForS,
   loopSnapshot,
 } from './explorer-engine.ts';
@@ -21,6 +23,23 @@ test('frame index is floor(distance / stride * frames) % frames', () => {
       assert.equal(explorerDistanceToFrame(segment, distance), expected, `${segment} @ ${multiplier}`);
     }
   }
+});
+
+test('zero travel distance falls back to the idle explorer pose guard', () => {
+  // Loop rig: undefined keeps the default 360 logical-px path.
+  assert.equal(hasExplorerTravel(undefined), true);
+  assert.equal(hasExplorerTravel(124), true);
+  for (const empty of [0, -0.01, -1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+    assert.equal(hasExplorerTravel(empty), false, `${String(empty)} should mount idle`);
+  }
+  // Journey rig: zero or non-finite dx/dy distance has no travel.
+  assert.equal(explorerJourneyDistanceCss(0, 0), 0);
+  assert.equal(explorerJourneyDistanceCss(3), 3);
+  assert.equal(hasExplorerTravel(explorerJourneyDistanceCss(0, 0)), false);
+  assert.equal(explorerJourneyDistanceCss(3, 4), 5);
+  assert.equal(hasExplorerTravel(explorerJourneyDistanceCss(3, 4)), true);
+  assert.equal(explorerJourneyDistanceCss(Number.NaN, 4), 0);
+  assert.equal(hasExplorerTravel(explorerJourneyDistanceCss(Number.NaN, 4)), false);
 });
 
 test('a stride advances exactly framesPerCycle frames at 10 fps cadence', () => {

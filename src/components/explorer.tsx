@@ -4,10 +4,12 @@ import {
   EXPLORER_ASPECT,
   EXPLORER_CANVAS,
   EXPLORER_POSTER,
+  explorerJourneyDistanceCss,
   ExplorerIdleEngine,
   ExplorerJourneyEngine,
   ExplorerLoopEngine,
   ExplorerPainter,
+  hasExplorerTravel,
   type ExplorerSegment,
   type GallopSegment,
   type JourneyOptions,
@@ -125,9 +127,10 @@ export function ExplorerLoop({
 }) {
   const reducedMotion = useReducedMotion();
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const idle = !hasExplorerTravel(travelCss);
 
   useEffect(() => {
-    if (reducedMotion) return undefined;
+    if (reducedMotion || idle) return undefined;
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
     const engine = new ExplorerLoopEngine(canvas, {
@@ -139,7 +142,11 @@ export function ExplorerLoop({
     });
     void engine.start();
     return () => engine.destroy();
-  }, [reducedMotion, travelCss, turnCycle, liftLogical, speedScale]);
+  }, [reducedMotion, idle, travelCss, turnCycle, liftLogical, speedScale]);
+
+  if (idle) {
+    return <ExplorerIdle className={className} label={label} speedScale={speedScale} />;
+  }
 
   if (reducedMotion) {
     return (
@@ -245,8 +252,13 @@ export function ExplorerJourney({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const onDoneRef = useRef(onDone);
   onDoneRef.current = onDone;
+  const idle = !hasExplorerTravel(explorerJourneyDistanceCss(dxCss, dyCss));
 
   useEffect(() => {
+    if (idle) {
+      onDoneRef.current?.();
+      return undefined;
+    }
     if (reducedMotion) return undefined;
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
@@ -261,7 +273,11 @@ export function ExplorerJourney({
     });
     void engine.start();
     return () => engine.destroy();
-  }, [reducedMotion, dxCss, dyCss, duration, speedScale, ease]);
+  }, [reducedMotion, idle, dxCss, dyCss, duration, speedScale, ease]);
+
+  if (idle) {
+    return <ExplorerIdle className={className} label={label} speedScale={speedScale} />;
+  }
 
   if (reducedMotion) {
     return (

@@ -423,9 +423,11 @@ test('every RedPanda call site respects pose roles (ambient screens never freeze
   assert.deepEqual(violations, [], inventory);
 
   const sessionPoses = records.filter((record) => record.file === 'components/session-welcome.tsx').map((record) => record.pose);
-  assert.ok(sessionPoses.includes('idle'), `session welcome fallback should be idle:\n${inventory}`);
-  assert.ok(sessionPoses.includes('streak'), `session welcome should use the looping streak atlas:\n${inventory}`);
-  assert.ok(!sessionPoses.includes('reassure'), `session welcome must not use reaction pose reassure:\n${inventory}`);
+  assert.deepEqual(
+    [...new Set(sessionPoses)].sort(),
+    ['streak', 'welcome'],
+    `session welcome must resolve only to streak or welcome:\n${inventory}`,
+  );
 
   const onboarding = records.filter((record) => record.file === 'components/daily-goal-onboarding.tsx');
   const reminder = onboarding.find((record) => record.step === 'reminder');

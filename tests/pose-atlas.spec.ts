@@ -14,8 +14,8 @@ test.skip(({ isMobile }) => Boolean(isMobile), 'pose atlas spec sets explicit mo
  * - body anchor moves at most 1 px across idle/lightbulb/celebration/reassure,
  * - lightbulb plays once, holds its last frame, returns to idle rest on onDone,
  * - quiz wrong answer: reassure plays with code glow, finishes, returns to idle,
- * - every ambient screen (welcome-back idle/streak, onboarding welcome/study,
- *   404 tired) still animates after 10 seconds.
+ * - every ambient screen (welcome-back welcome/streak, onboarding
+ *   welcome/study, 404 tired) still animates after 10 seconds.
  */
 
 const USER_ID = '00000000-0000-4000-8000-000000000001';
@@ -97,6 +97,15 @@ const QUIZ = {
   questions: QUESTIONS.map(({ id, prompt, options }) => ({ id, prompt, options })),
 };
 
+type ReviewDue = {
+  zoneId: string;
+  islandId: string;
+  islandTitle: string;
+  zoneTitle: string;
+  nextReviewDate: string;
+  masteryScore: number;
+};
+
 const DASHBOARD = {
   profile: PROFILE,
   dailyQuests: [],
@@ -107,9 +116,18 @@ const DASHBOARD = {
     today: index === 6,
   })),
   islands: [],
-  dueReviews: [],
+  dueReviews: [] as ReviewDue[],
   recentActivity: [],
   studyGoalProgress: 0,
+};
+
+const REVIEW_DUE: ReviewDue = {
+  zoneId: ZONE_ID,
+  islandId: ISLAND_ID,
+  islandTitle: 'Biology',
+  zoneTitle: 'Cell respiration',
+  nextReviewDate: NOW,
+  masteryScore: 80,
 };
 
 const CORS_HEADERS = {
@@ -127,8 +145,16 @@ function optionByText(page: Page, text: string) {
   return page.locator('[data-testid^="button-option-"]').filter({ hasText: text });
 }
 
-async function setupQuizApp(page: Page, profile = PROFILE, options: { checkDelayMs?: number } = {}) {
-  const dashboard = { ...DASHBOARD, profile };
+async function setupQuizApp(
+  page: Page,
+  profile = PROFILE,
+  options: { checkDelayMs?: number; dueReviews?: ReviewDue[] } = {},
+) {
+  const dashboard = {
+    ...DASHBOARD,
+    profile,
+    ...(options.dueReviews ? { dueReviews: options.dueReviews } : {}),
+  };
   let checkRequests = 0;
   await page.route('https://js.hcaptcha.com/**', (route) =>
     route.fulfill({
@@ -478,10 +504,23 @@ async function runLightbulbReactionFlow(page: Page) {
   expect(stillMounted).toBe(true);
 }
 
-async function runWelcomeBackAmbientFlow(page: Page, profile: typeof PROFILE, pose: 'idle' | 'streak') {
+async function runWelcomeBackAmbientFlow(
+  page: Page,
+  profile: typeof PROFILE,
+  pose: 'welcome' | 'streak',
+  options: { dueReviews?: ReviewDue[] } = {},
+) {
   test.setTimeout(60_000);
-  await setupQuizApp(page, profile);
+  await setupQuizApp(page, profile, options);
   await expect(page.getByTestId('session-welcome')).toBeVisible();
+  if (options.dueReviews?.length) {
+    await expect(page.getByTestId('button-welcome-reviews')).toBeVisible();
+  }
+  if (pose === 'welcome') {
+    // The welcome-back screen must never fall back to the explorer rig.
+    await expect(page.locator('[data-testid="session-welcome"] canvas.explorer-canvas')).toHaveCount(0);
+    await expect(page.locator('[data-testid="session-welcome"] [data-explorer]')).toHaveCount(0);
+  }
   const selector = `[data-testid="session-welcome"] [data-pose-atlas="${pose}"] canvas.pose-atlas-canvas`;
   await waitForAmbientCanvas(page, selector);
   if (pose === 'streak') {
@@ -495,6 +534,7 @@ async function runWelcomeBackAmbientFlow(page: Page, profile: typeof PROFILE, po
     expect(layout.pippinBottom).toBeLessThan(layout.badgeTop);
   }
   const samples = await samplePoseCanvas(page, selector, 10_000);
+  // expectLoopingSamples checks the frames sampled after 5s keep changing.
   expectLoopingSamples(samples, { expectBlend: pose === 'streak' });
 }
 
@@ -544,8 +584,13 @@ test.describe('pose atlases at 390x844', () => {
     await runLightbulbReactionFlow(page);
   });
 
-  test('welcome-back idle fallback keeps animating for 10 seconds at 390x844', async ({ page }) => {
-    await runWelcomeBackAmbientFlow(page, { ...PROFILE, currentStreak: 0, longestStreak: 0 }, 'idle');
+  test('welcome-back with streak 0 and reviews due shows the welcome pose animating after 5s and no explorer canvas at 390x844', async ({ page }) => {
+    await runWelcomeBackAmbientFlow(
+      page,
+      { ...PROFILE, currentStreak: 0, longestStreak: 0 },
+      'welcome',
+      { dueReviews: [REVIEW_DUE] },
+    );
   });
 
   test('welcome-back streak keeps animating for 10 seconds at 390x844', async ({ page }) => {
@@ -583,8 +628,13 @@ test.describe('pose atlases on desktop', () => {
     await runLightbulbReactionFlow(page);
   });
 
-  test('welcome-back idle fallback keeps animating for 10 seconds on desktop', async ({ page }) => {
-    await runWelcomeBackAmbientFlow(page, { ...PROFILE, currentStreak: 0, longestStreak: 0 }, 'idle');
+  test('welcome-back welcome pose keeps animating for 10 seconds on desktop', async ({ page }) => {
+    await runWelcomeBackAmbientFlow(
+      page,
+      { ...PROFILE, currentStreak: 0, longestStreak: 0 },
+      'welcome',
+      { dueReviews: [REVIEW_DUE] },
+    );
   });
 
   test('welcome-back streak keeps animating for 10 seconds on desktop', async ({ page }) => {
