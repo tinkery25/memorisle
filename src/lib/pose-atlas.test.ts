@@ -201,9 +201,10 @@ test('pose metadata keeps authored modes, roles, frames, cross-fades and shared 
   assert.equal(POSE_ATLASES.lightbulb.role, 'reaction');
   assert.equal(POSE_ATLASES.lightbulb.crossFadeFrames, 0);
 
-  assert.equal(getPoseAtlas('encourage'), undefined, 'wrong-answer atlas is reassure, not encourage');
   assert.equal(getPoseAtlas('welcome-lottie'), undefined, 'welcome-lottie alias is retired once welcome is an atlas');
-  assert.equal(POSE_ROLES.encourage, 'ambient', 'encourage is the looping Lottie banner pose');
+  assert.equal(getPoseAtlas('encourage'), undefined, 'encourage pose is removed');
+  assert.equal(getPoseRole('encourage'), undefined, 'encourage is no longer a pose');
+  assert.equal(getPoseRole('cheer'), undefined, 'cheer alias is removed');
   assert.equal(POSE_ROLES.reassure, 'reaction');
   assert.equal(POSE_ROLES.lightbulb, 'reaction');
   assert.equal(POSE_ROLES.welcome, 'ambient');
@@ -243,14 +244,17 @@ test('pose metadata keeps authored modes, roles, frames, cross-fades and shared 
     assert.ok(posterBytes > 0 && posterBytes < atlasBytes);
   }
 
-  // Lottie timelines are gone for every pose now rendered by PoseSprite.
-  for (const pose of ['welcome', 'study', 'tired', 'streak', 'lightbulb']) {
+  // All Lottie timelines are gone: every non-explorer pose is an atlas.
+  for (const name of ['welcome.json', 'study.json', 'tired.json', 'streak.json', 'lightbulb.json', 'encourage.json', 'celebration.json']) {
     assert.throws(
-      () => statSync(join(root, 'public', 'pippin-lottie', `${pose}.json`)),
-      `${pose}.json should be removed once the atlas has no Lottie call site`,
+      () => statSync(join(root, 'public', 'pippin-lottie', name)),
+      `${name} should be removed with public/pippin-lottie/`,
     );
   }
-  assert.ok(statSync(join(root, 'public', 'pippin-lottie', 'encourage.json')).size > 0, 'encourage stays on Lottie');
+  assert.throws(
+    () => statSync(join(root, 'public', 'pippin-lottie')),
+    'public/pippin-lottie/ should be deleted entirely',
+  );
 });
 
 type CallSiteContext = 'ambient' | 'reaction' | 'mixed' | 'gallery';
@@ -445,7 +449,7 @@ test('every RedPanda call site respects pose roles (ambient screens never freeze
   for (const pose of pandaPoses) {
     assert.ok(usedPoses.has(pose), `call-site inventory must cover PandaPose '${pose}':\n${inventory}`);
   }
-  assert.equal(pandaPoses.length, 10, 'all ten Pippin poses stay covered');
+  assert.equal(pandaPoses.length, 9, 'all nine Pippin poses stay covered');
 
   // Every pose backed by an atlas has the mode its role promises: ambient
   // poses loop forever; reactions play once and hold/callback via onDone.

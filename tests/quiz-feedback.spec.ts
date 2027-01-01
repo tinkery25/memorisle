@@ -329,6 +329,14 @@ test('quiz answer feedback: right then wrong, combo, XP count-up and result at 3
   await expect(page.locator('[data-testid^="button-option-"][data-state="muted"]')).toHaveCount(2);
   await expect(page.getByTestId('quiz-combo')).toHaveCount(0);
   await capture(page, '02-wrong-feedback');
+  if (ACCEPTANCE_DIR) {
+    // Peak of the warm reassure glow (fade-in finishes at ~450ms; clip runs 3s).
+    const glow = page.locator('[data-pippin-layer="reassure"] [data-testid="pose-glow"]');
+    await expect
+      .poll(async () => Number(await glow.evaluate((el) => getComputedStyle(el).opacity)), { timeout: 4000 })
+      .toBeGreaterThan(0.98);
+    await page.screenshot({ path: join(ACCEPTANCE_DIR, '08-wrong-feedback-glow-peak-390x844.png') });
+  }
 
   // Pippin's layers stay mounted across pose changes (no remount/re-fetch).
   const pippinStillMounted = await page.evaluate(() => {

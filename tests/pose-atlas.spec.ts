@@ -557,7 +557,7 @@ async function runOnboardingAmbientFlow(page: Page) {
   const studySamples = await samplePoseCanvas(page, studySelector, 10_000);
   expectLoopingSamples(studySamples, { expectBlend: true });
 
-  // The reminder step is restored from welcome-lottie to the welcome atlas.
+  // The reminder step uses the welcome atlas.
   await page.getByTestId('onboarding-goal-10').click();
   await page.getByTestId('button-onboarding-continue').click();
   await expect(page.getByTestId('input-onboarding-reminder')).toBeVisible();

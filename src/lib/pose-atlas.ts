@@ -2412,13 +2412,11 @@ export const POSE_ROLES = {
   "streak": "ambient",
   "celebration": "reaction",
   "lightbulb": "reaction",
-  "encourage": "ambient",
   "reassure": "reaction",
   "tired": "ambient",
   "rest": "ambient",
   "walk": "ambient",
   "dance": "reaction",
-  "cheer": "ambient",
   "lost": "ambient"
 } as const satisfies Record<string, PoseRole>;
 

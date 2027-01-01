@@ -23,7 +23,7 @@ type CrossingPhase = 'ready' | 'walking' | 'landed';
  * The moment a zone is crossed. The panda gallops the trail at the atlas's
  * fixed cruise cadence (10 fps) — travel time follows distance, never a
  * clamped duration — then springs into the celebration still inside the same
- * track. No CSS cross-fade pair and no mounted celebration Lottie: the arrival
+ * track. No CSS cross-fade pair and no mounted celebration pose: the arrival
  * is one Framer spring settle, and the journey canvas unmounts when it lands.
  */
 export function ZoneCrossing({

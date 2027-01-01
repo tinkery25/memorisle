@@ -244,9 +244,12 @@ export function PoseSprite({
           data-testid="pose-glow"
           className="pointer-events-none absolute"
           style={{
-            inset: '-16%',
+            // Oversized box gives the gradient room to fade to zero before any
+            // edge; closest-side reaches transparent at 86% of the nearest box
+            // edge (right/left/above/below), so no rectangular seam can show.
+            inset: '-28%',
             background:
-              'radial-gradient(ellipse at 50% 56%, rgba(255, 210, 120, 0.58) 0%, rgba(255, 184, 88, 0.30) 34%, rgba(255, 160, 70, 0.10) 55%, rgba(255, 160, 70, 0) 72%)',
+              'radial-gradient(ellipse closest-side at 50% 50%, rgba(255, 210, 120, 0.58) 0%, rgba(255, 184, 88, 0.30) 38%, rgba(255, 160, 70, 0.10) 65%, rgba(255, 160, 70, 0) 86%)',
           }}
           initial={false}
           animate={{ opacity: active ? 1 : 0 }}

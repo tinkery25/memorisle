@@ -75,7 +75,7 @@ export function QuizPippin({ pose, className = '' }: { pose: QuizReactionPose; c
       data-testid="quiz-pippin"
       data-pose={displayPose}
       data-requested-pose={pose}
-      className={`relative select-none ${className}`}
+      className={`relative select-none overflow-visible ${className}`}
     >
       {layers.map((layer) => {
         const active = layer === displayPose;
@@ -84,7 +84,7 @@ export function QuizPippin({ pose, className = '' }: { pose: QuizReactionPose; c
             key={layer}
             data-pippin-layer={layer}
             data-active={active ? 'true' : 'false'}
-            className="pointer-events-none absolute inset-0 flex items-end justify-center"
+            className="pointer-events-none absolute inset-0 flex items-end justify-center overflow-visible"
             initial={reducedMotion ? false : { opacity: 0, scale: 0.94 }}
             animate={{ opacity: active ? 1 : 0, scale: active ? 1 : 0.94 }}
             transition={reducedMotion ? { duration: 0 } : SPRINGS.snappy}

@@ -689,7 +689,7 @@ export default function LoginPage() {
 
         <div className="flex items-center justify-center px-5 py-12 sm:px-8 lg:px-10">
           <div className="relative w-full max-w-[460px]">
-            {/* The panda host peeks over the card. Both Lotties stay mounted
+            {/* The panda host peeks over the card. Both pose layers stay mounted
                 and cross-fade; the hidden one pauses rather than rebuilding. */}
             <div className="pointer-events-none absolute -top-[86px] right-8 hidden select-none sm:block" aria-hidden>
               <div className="float-soft relative h-[96px] w-[96px]">

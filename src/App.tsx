@@ -80,8 +80,8 @@ function RouteLoading() {
 
 /**
  * A service worker installed by an older build keeps serving its cached
- * Pippin art/Lottie JSONs after a deploy (stable /public/ URLs), which made
- * the mascot vanish or play pre-gallop frames on refresh. Once a newer SW
+ * Pippin art after a deploy (stable /public/ URLs), which made the mascot
+ * vanish or play pre-gallop frames on refresh. Once a newer SW
  * exists, drop the old controller and reload once so the new precache and
  * runtime rules take over.
  */

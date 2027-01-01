@@ -248,13 +248,11 @@ def render_metadata(results: list[dict]) -> str:
         "streak": "ambient",
         "celebration": "reaction",
         "lightbulb": "reaction",
-        "encourage": "ambient",
         "reassure": "reaction",
         "tired": "ambient",
         "rest": "ambient",
         "walk": "ambient",
         "dance": "reaction",
-        "cheer": "ambient",
         "lost": "ambient",
     }
     pose_roles = dict(base_roles)

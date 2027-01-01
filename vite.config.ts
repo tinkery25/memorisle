@@ -62,12 +62,12 @@ export default defineConfig(({ isSsrBuild }) => ({
               // 200 would hide all of that. Only assets are precached.
               navigateFallback: null,
               // Content-addressed JS/CSS/manifests are immutable and the
-              // precache manifest replaces them on update. Pippin's art and
-              // Lottie JSONs live at stable /public/ paths (their URLs don't
-              // change between deploys), so those must never be precached —
-              // otherwise an old service-worker keeps serving pre-deploy
-              // frames after a hard refresh. They go through runtime
-              // StaleWhileRevalidate below instead.
+              // precache manifest replaces them on update. Pippin's art lives
+              // at stable /public/ paths (the URLs don't change between
+              // deploys), so those must never be precached - otherwise an old
+              // service-worker keeps serving pre-deploy frames after a hard
+              // refresh. They go through runtime StaleWhileRevalidate below
+              // instead.
               globPatterns: [
                 'assets/**/*.{js,mjs,css,svg,png,ico,woff2}',
                 'manifest.webmanifest',
@@ -75,10 +75,10 @@ export default defineConfig(({ isSsrBuild }) => ({
               ],
               runtimeCaching: [
                 {
-                  // Stable /public/ URLs (Pippin art, Lottie JSONs, wordmarks)
-                  // revalidate on every navigation: a hard refresh after a
-                  // deploy must never show pre-deploy sprites.
-                  urlPattern: /^https:\/\/[^\/]+\/(pippin|pippin-lottie|wordmark[^\/]*|logo[^\/]*)\//i,
+                  // Stable /public/ URLs (Pippin art, wordmarks) revalidate on
+                  // every navigation: a hard refresh after a deploy must never
+                  // show pre-deploy sprites.
+                  urlPattern: /^https:\/\/[^\/]+\/(pippin|wordmark[^\/]*|logo[^\/]*)\//i,
                   handler: 'StaleWhileRevalidate',
                   options: {
                     cacheName: 'memorisle-public',

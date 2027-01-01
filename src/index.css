@@ -608,12 +608,11 @@
   transform-origin: top center;
 }
 
-/* Pippin the red panda: all non-explorer poses except the looping encourage
-   banner draw shared-anchor WebP atlases on <canvas> via PoseSprite and the
-   shared pose ticker (src/lib/pose-runtime.ts). The encourage banner keeps its
-   Lottie timeline (public/pippin-lottie/encourage.json). The explorer gallops
-   and turns on a <canvas> driven by one requestAnimationFrame clock (travel +
-   frame choice) from src/lib/explorer-engine.ts; no CSS travel animation. */
+/* Pippin the red panda: every non-explorer pose draws a shared-anchor WebP
+   atlas on <canvas> via PoseSprite and the shared pose ticker
+   (src/lib/pose-runtime.ts). The explorer gallops and turns on a <canvas>
+   driven by one requestAnimationFrame clock (travel + frame choice) from
+   src/lib/explorer-engine.ts; no CSS travel animation. */
 .explorer-canvas {
   display: block;
   image-rendering: auto;
