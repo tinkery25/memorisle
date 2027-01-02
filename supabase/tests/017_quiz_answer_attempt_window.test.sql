@@ -243,7 +243,8 @@ begin
   end if;
   if (v_result->>'xpEarned')::integer <> 80
      or (v_result->>'gemsEarned')::integer <> 1
-     or (v_result->>'energyUsed')::integer <> 1
+     or (v_result->>'energyUsed')::integer <> 0
+     or v_result->>'energyOutcome' <> 'free_pass'
      or (v_result->>'isReview')::boolean is not false then
     raise exception 'FAIL: reward or energy rules changed: %', v_result;
   end if;
@@ -261,7 +262,7 @@ begin
 
   select * into v_profile from public.user_profiles
   where user_id = 'dddddddd-0000-4000-8000-000000000004';
-  if v_profile.xp <> 80 or v_profile.gems <> 1 or v_profile.energy <> 4 then
+  if v_profile.xp <> 80 or v_profile.gems <> 1 or v_profile.energy <> 5 then
     raise exception 'FAIL: profile totals changed: xp=% gems=% energy=%', v_profile.xp, v_profile.gems, v_profile.energy;
   end if;
 

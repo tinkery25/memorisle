@@ -110,7 +110,7 @@ export function SessionWelcome({
             initial={reducedMotion ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, delay: 1.05, ease: 'easeOut' }}
-            className="pointer-events-none absolute bottom-[53px] right-0 w-[92px]"
+            className="pointer-events-none absolute bottom-[53px] right-0 w-[120px]"
             aria-hidden
           >
             <RedPanda

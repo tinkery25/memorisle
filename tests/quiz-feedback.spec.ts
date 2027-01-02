@@ -199,6 +199,33 @@ async function setupQuizApp(page: Page): Promise<MockState> {
     }),
   );
 
+  await page.route('**/rest/v1/rpc/get_quiz_access**', (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS_HEADERS });
+    const body = route.request().postDataJSON() as { p_zone_id?: string };
+    return fulfillJson(route, 200, {
+      zoneId: body.p_zone_id ?? ZONE_ID,
+      isFirstAttempt: true,
+      energy: PROFILE.energy,
+      energyMax: 5,
+      gems: PROFILE.gems,
+      freeScoreThresholdPct: 70,
+      firstAttemptEnergyCost: 1,
+      zeroEnergyXpMultiplier: 0.5,
+      zeroEnergyQuizGems: 0,
+      mode: 'first_attempt',
+      showOutOfEnergy: false,
+      showCostBriefing: true,
+      nextRefillAt: null,
+      refill: {
+        cost: 40,
+        usedToday: false,
+        canAfford: PROFILE.gems >= 40,
+        missingGems: Math.max(0, 40 - PROFILE.gems),
+        available: false,
+      },
+    });
+  });
+
   await page.route('**/rest/v1/rpc/check_quiz_answer**', (route) => {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS_HEADERS });
     const body = route.request().postDataJSON() as {
@@ -241,6 +268,7 @@ async function setupQuizApp(page: Page): Promise<MockState> {
       const perfect = score === QUESTIONS.length;
       const xpEarned = score * 10 + (perfect ? 25 : 0);
       const gemsEarned = perfect ? 5 : 1;
+      const energyOutcome = score * 10 >= 70 ? 'free_pass' : 'charged';
       return fulfillJson(route, 201, {
         attemptId: 'attempt-e2e',
         score,
@@ -248,7 +276,8 @@ async function setupQuizApp(page: Page): Promise<MockState> {
         percentage: score * 10,
         xpEarned,
         gemsEarned,
-        energyUsed: 1,
+        energyUsed: energyOutcome === 'charged' ? 1 : 0,
+        energyOutcome,
         isReview: false,
         leveledUp: false,
         streakExtended: false,
@@ -258,7 +287,12 @@ async function setupQuizApp(page: Page): Promise<MockState> {
         reviewScheduled: true,
         zoneStatus: score >= 8 ? 'mastered' : 'in_progress',
         review,
-        profile: { ...PROFILE, xp: PROFILE.xp + xpEarned, gems: PROFILE.gems + gemsEarned, energy: 4 },
+        profile: {
+          ...PROFILE,
+          xp: PROFILE.xp + xpEarned,
+          gems: PROFILE.gems + gemsEarned,
+          energy: PROFILE.energy - (energyOutcome === 'charged' ? 1 : 0),
+        },
       });
     }
     return fulfillJson(route, 200, {});

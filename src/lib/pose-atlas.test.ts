@@ -261,6 +261,7 @@ type CallSiteContext = 'ambient' | 'reaction' | 'mixed' | 'gallery';
 
 const CALL_SITE_CONTEXTS: Record<string, CallSiteContext> = {
   'components/session-welcome.tsx': 'ambient',
+  'components/out-of-energy-screen.tsx': 'ambient',
   'components/daily-goal-onboarding.tsx': 'ambient',
   'components/quiz-pippin.tsx': 'reaction',
   'components/zone-crossing.tsx': 'reaction',
@@ -423,7 +424,7 @@ test('every RedPanda call site respects pose roles (ambient screens never freeze
   const inventory = records
     .map((record) => `${record.file}:${record.line} ${record.pose} (${record.role}${record.step ? ` step=${record.step}` : ''}${record.hasOnDone ? ' onDone' : ''} [${record.context}])`)
     .join('\n');
-  assert.equal(callSites, 18, `RedPanda call-site inventory changed; categorize new sites:\n${inventory}`);
+  assert.equal(callSites, 19, `RedPanda call-site inventory changed; categorize new sites:\n${inventory}`);
   assert.deepEqual(violations, [], inventory);
 
   const sessionPoses = records.filter((record) => record.file === 'components/session-welcome.tsx').map((record) => record.pose);
@@ -434,10 +435,13 @@ test('every RedPanda call site respects pose roles (ambient screens never freeze
   );
 
   const onboarding = records.filter((record) => record.file === 'components/daily-goal-onboarding.tsx');
-  const reminder = onboarding.find((record) => record.step === 'reminder');
-  assert.equal(reminder?.pose, 'welcome', 'onboarding reminder is restored to the welcome atlas');
-  assert.equal(reminder?.role, 'ambient');
-  assert.equal(onboarding.find((record) => record.step === 'goal')?.pose, 'study');
+  const onboardingPose = (step: string) => onboarding.find((record) => record.step === step)?.pose;
+  assert.equal(onboardingPose('intro'), 'welcome');
+  assert.equal(onboardingPose('name'), 'welcome');
+  assert.equal(onboardingPose('goal'), 'study');
+  assert.equal(onboardingPose('reminder'), 'streak', 'onboarding reminder uses the streak atlas');
+  assert.equal(onboarding.find((record) => record.step === 'reminder')?.role, 'ambient');
+  assert.equal(onboardingPose('ready'), 'celebration');
   assert.equal(onboarding.find((record) => record.step === 'goal')?.role, 'ambient');
 
   const redPandaSource = readFileSync(join(srcRoot, 'components', 'red-panda.tsx'), 'utf8');

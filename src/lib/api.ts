@@ -3,7 +3,9 @@ import type {
   Dashboard,
   Island,
   IslandDetail,
+  PracticeStartResult,
   Quiz,
+  QuizAccess,
   QuizAnswerCheckResult,
   QuizAttemptInput,
   QuizAttemptResult,
@@ -124,6 +126,33 @@ export async function checkQuizAnswer(input: {
     throw new Error("Unexpected answer check response");
   }
   return data as QuizAnswerCheckResult;
+}
+
+/**
+ * Pre-quiz access preview (migration 018). Applies the same passive refill as
+ * submit so the out-of-energy screen and cost briefing agree with the charge.
+ */
+export async function getQuizAccess(zoneId: string): Promise<QuizAccess> {
+  if (!supabase) {
+    throw new Error("Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.");
+  }
+  const { data, error } = await supabase.rpc("get_quiz_access", { p_zone_id: zoneId });
+  if (error) throw new Error(error.message || "Could not check energy for this quiz.");
+  if (!data || typeof data !== "object" || typeof (data as QuizAccess).isFirstAttempt !== "boolean") {
+    throw new Error("Unexpected quiz access response");
+  }
+  return data as QuizAccess;
+}
+
+/**
+ * Records the out-of-energy "Start quiz" click once per user, zone and local
+ * day. Best-effort telemetry: never blocks starting the quiz.
+ */
+export async function recordPracticeStart(zoneId: string): Promise<PracticeStartResult> {
+  if (!supabase) return { recorded: false };
+  const { data, error } = await supabase.rpc("record_practice_start", { p_zone_id: zoneId });
+  if (error) throw new Error(error.message || "Could not record practice start.");
+  return (data ?? { recorded: false }) as PracticeStartResult;
 }
 
 export function getProfile() {

@@ -19,9 +19,25 @@ import { Confetti } from '@/components/celebration';
 import { ForgeActionButton } from '@/components/forge-action-button';
 import { QuizFeedbackSheet, type QuizFeedback } from '@/components/quiz-feedback-sheet';
 import { QuizPippin } from '@/components/quiz-pippin';
+import { OutOfEnergyScreen } from '@/components/out-of-energy-screen';
 import type { Quiz, QuizAttemptResult } from '@/lib/types';
-import { useCreateQuizAttempt, useGenerateZoneQuiz, useGetIsland, useGetZone } from '@/hooks/use-memorisle';
-import { checkQuizAnswer } from '@/lib/api';
+import {
+  useCreateQuizAttempt,
+  useGenerateZoneQuiz,
+  useGetIsland,
+  useGetQuizAccess,
+  useGetZone,
+  useRefillEnergyWithGems,
+} from '@/hooks/use-memorisle';
+import { checkQuizAnswer, recordPracticeStart } from '@/lib/api';
+import {
+  ENERGY_FREE_PASS_THRESHOLD_PCT,
+  ZERO_ENERGY_XP_MULTIPLIER,
+  energyOutcomeNote,
+  freePassBriefingCopy,
+  resolveEnergyOutcome,
+  zeroEnergyBriefingCopy,
+} from '@/lib/energy';
 import { SPRINGS } from '@/lib/motion';
 import {
   QUIZ_CHECK_MIN_MS,
@@ -137,8 +153,13 @@ export default function QuizPage() {
   const reducedMotion = useReducedMotion();
   const zone = useGetZone(zoneId);
   const island = useGetIsland(zone.data?.islandId ?? '');
+  const access = useGetQuizAccess(zoneId);
   const generateQuiz = useGenerateZoneQuiz();
   const submitAttempt = useCreateQuizAttempt();
+  const refillWithGems = useRefillEnergyWithGems();
+  // Zone-scoped so navigating to another quiz resets the zero-energy gate.
+  const [practiceStartedZone, setPracticeStartedZone] = useState<string | null>(null);
+  const [refillError, setRefillError] = useState('');
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   // The server stores one canonical quiz per zone. Keep it untouched so every
   // retry can be re-shuffled from the same validated source.
@@ -191,12 +212,36 @@ export default function QuizPage() {
     setQuiz(presentQuiz(canonical));
   };
 
+  const practiceStarted = practiceStartedZone === zoneId;
+  const accessData = access.data;
+  const canStartQuiz = Boolean(accessData) && (!accessData?.showOutOfEnergy || practiceStarted);
+
+  // Do not generate a quiz while the out-of-energy screen is up: generation
+  // spends AI quota and the learner may choose Refill or Not now instead.
   useEffect(() => {
-    if (!zoneId || requestedZone.current === zoneId) return;
+    if (!zoneId || !canStartQuiz || requestedZone.current === zoneId) return;
     requestedZone.current = zoneId;
     generateQuiz.mutate({ zoneId }, { onSuccess: (canonical) => showQuiz(canonical) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [zoneId]);
+  }, [zoneId, canStartQuiz]);
+
+  const startQuizFromZeroEnergy = () => {
+    setRefillError('');
+    // Telemetry is best-effort and never blocks starting the quiz.
+    void recordPracticeStart(zoneId).catch(() => undefined);
+    setPracticeStartedZone(zoneId);
+  };
+
+  const refillOnZeroEnergyScreen = async () => {
+    setRefillError('');
+    try {
+      await refillWithGems.mutateAsync();
+      const next = await access.refetch();
+      if (next.error) throw next.error;
+    } catch (cause) {
+      setRefillError(errorMessage(cause) || 'Could not refill energy. Try again.');
+    }
+  };
 
   useEffect(() => () => {
     runToken.current += 1;
@@ -219,7 +264,37 @@ export default function QuizPage() {
   }, []);
 
   if (zone.isError) return <AppShell><PageFrame><ErrorState detail={errorMessage(zone.error)} onRetry={() => zone.refetch()} /></PageFrame></AppShell>;
-  if (generateQuiz.isError) return <AppShell><PageFrame><ErrorState detail={errorMessage(generateQuiz.error)} label="This quiz could not be prepared." onRetry={() => generateQuiz.mutate({ zoneId }, { onSuccess: (canonical) => showQuiz(canonical) })} /></PageFrame></AppShell>;
+
+  if (!result && !pendingResult && !quiz) {
+    if (access.isError) {
+      return <AppShell><PageFrame><ErrorState detail={errorMessage(access.error)} label="Energy could not be checked." onRetry={() => access.refetch()} /></PageFrame></AppShell>;
+    }
+    if (!zone.data || access.isLoading || !access.data) {
+      return <AppShell><PageFrame><LoadingState label="Checking energy for this quiz." /></PageFrame></AppShell>;
+    }
+    if (access.data.showOutOfEnergy && !practiceStarted) {
+      return (
+        <AppShell>
+          <PageFrame className="max-w-[720px]">
+            <OutOfEnergyScreen
+              zoneTitle={zone.data.title}
+              access={access.data}
+              refillPending={refillWithGems.isPending}
+              refillError={refillError}
+              onStartQuiz={startQuizFromZeroEnergy}
+              onRefill={() => void refillOnZeroEnergyScreen()}
+              onNotNow={() => setLocation(`/app/islands/${zone.data!.islandId}`)}
+            />
+          </PageFrame>
+        </AppShell>
+      );
+    }
+    if (generateQuiz.isError) {
+      return <AppShell><PageFrame><ErrorState detail={errorMessage(generateQuiz.error)} label="This quiz could not be prepared." onRetry={() => generateQuiz.mutate({ zoneId }, { onSuccess: (canonical) => showQuiz(canonical) })} /></PageFrame></AppShell>;
+    }
+    return <AppShell><PageFrame><LoadingState label="Preparing a focused set of questions." /></PageFrame></AppShell>;
+  }
+
   if (!quiz || !zone.data) return <AppShell><PageFrame><LoadingState label="Preparing a focused set of questions." /></PageFrame></AppShell>;
 
   if (result) {
@@ -245,6 +320,10 @@ export default function QuizPage() {
       );
     const showCrossing = completedIndex >= 0 && (result.nextZoneUnlocked || allMastered);
     const destination = orderedZones[completedIndex + 1];
+    const threshold = access.data?.freeScoreThresholdPct ?? ENERGY_FREE_PASS_THRESHOLD_PCT;
+    const multiplier = access.data?.zeroEnergyXpMultiplier ?? ZERO_ENERGY_XP_MULTIPLIER;
+    const energyOutcome = resolveEnergyOutcome(result, threshold);
+    const energyNote = energyOutcomeNote(energyOutcome, threshold, multiplier);
 
     return (
       <AppShell>
@@ -267,31 +346,40 @@ export default function QuizPage() {
               >
                 <Sparkles className="size-5 shrink-0 text-accent" aria-hidden />
                 <span className="font-display text-2xl leading-none tracking-[-0.02em]">Flawless:</span>
-                <span className="font-mono text-sm font-semibold">+25 XP · 5 gems</span>
+                <span className="font-mono text-sm font-semibold">
+                  {energyOutcome === 'review'
+                    ? 'Review - no extra rewards'
+                    : `+${result.xpEarned} XP · ${result.gemsEarned} gems`}
+                </span>
               </div>
             )}
-            {(result.leveledUp || result.streakExtended || bestCombo >= 3 || result.isReview || result.freezeUsed) && (
+            {(result.leveledUp || result.streakExtended || bestCombo >= 3 || result.isReview || result.freezeUsed || energyOutcome === 'zero_energy_practice') && (
               <div className="mb-6 flex flex-wrap gap-2">
                 {result.leveledUp && <span className="rounded-full bg-secondary/25 px-3 py-1.5 text-[11px] font-semibold">Level {result.profile.level} reached</span>}
                 {result.streakExtended && <span className="rounded-full bg-primary-foreground/10 px-3 py-1.5 text-[11px] font-semibold">Flame {result.profile.currentStreak}-day streak</span>}
                 {bestCombo >= 3 && <span className="rounded-full bg-primary-foreground/10 px-3 py-1.5 text-[11px] font-semibold">{bestCombo} in a row</span>}
-                {result.isReview && <span className="rounded-full bg-primary-foreground/10 px-3 py-1.5 text-[11px] font-semibold">Practice - no energy used</span>}
+                {result.isReview && <span className="rounded-full bg-primary-foreground/10 px-3 py-1.5 text-[11px] font-semibold">Review · 0 energy</span>}
+                {energyOutcome === 'zero_energy_practice' && (
+                  <span className="rounded-full bg-primary-foreground/10 px-3 py-1.5 text-[11px] font-semibold">
+                    Zero-energy practice · {Math.round(multiplier * 100)}% XP · no quiz gems
+                  </span>
+                )}
                 {result.freezeUsed && <span className="rounded-full bg-secondary/25 px-3 py-1.5 text-[11px] font-semibold">Streak freeze protected you</span>}
               </div>
             )}
             <div className="grid grid-cols-2 gap-3">
               <div className="rounded-2xl bg-primary-foreground/10 p-4">
                 <p className="mb-1 text-xs text-primary-foreground/60">Earned</p>
-                <p className="font-mono text-lg">+{result.xpEarned} XP</p>
+                <p data-testid="text-result-xp" className="font-mono text-lg">+{result.xpEarned} XP</p>
               </div>
               <div className="rounded-2xl bg-primary-foreground/10 p-4">
                 <p className="mb-1 text-xs text-primary-foreground/60">Found</p>
-                <p className="font-mono text-lg"><Gem className="mr-1 inline size-4 text-secondary" />+{result.gemsEarned}</p>
+                <p data-testid="text-result-gems" className="font-mono text-lg"><Gem className="mr-1 inline size-4 text-secondary" />+{result.gemsEarned}</p>
               </div>
             </div>
           </div>
-          <p className="mt-4 text-xs text-muted-foreground">
-            {result.isReview ? 'This was a review, so it cost no energy.' : 'One energy point used.'}
+          <p data-testid="text-energy-outcome" className="mt-4 text-xs text-muted-foreground">
+            {energyNote}
           </p>
 
           {review.length > 0 && (
@@ -403,6 +491,16 @@ export default function QuizPage() {
     ? feedbackReactionPose(feedback.isCorrect ? 'correct' : 'wrong')
     : feedbackReactionPose(checking ? 'checking' : 'idle');
   const isLastQuestion = questionIndex === totalQuestions - 1;
+  const briefingAccess = access.data ?? accessData;
+  const briefingThreshold = briefingAccess?.freeScoreThresholdPct ?? ENERGY_FREE_PASS_THRESHOLD_PCT;
+  const briefingMultiplier = briefingAccess?.zeroEnergyXpMultiplier ?? ZERO_ENERGY_XP_MULTIPLIER;
+  const briefingMode = briefingAccess?.showCostBriefing
+    ? 'free-pass'
+    : briefingAccess?.mode === 'review'
+      ? 'review'
+      : practiceStarted
+        ? 'zero-energy'
+        : null;
 
   const choose = (index: number) => {
     if (checking || saving || feedback || lockedSelection !== null) return;
@@ -523,6 +621,29 @@ export default function QuizPage() {
   return (
     <AppShell>
       <PageFrame className="max-w-[820px]">
+        {briefingMode && (
+          <div
+            data-testid="quiz-cost-briefing"
+            className="mb-6 rounded-2xl border border-border/80 bg-card/80 px-4 py-3 text-xs leading-relaxed text-muted-foreground"
+          >
+            {briefingMode === 'free-pass' && (
+              <>
+                <p className="font-semibold text-foreground">{freePassBriefingCopy(briefingThreshold)}</p>
+                <p className="mt-0.5">
+                  Below {briefingThreshold}% uses {briefingAccess?.firstAttemptEnergyCost ?? 1} energy. Reviews and repeat practice are always free.
+                </p>
+              </>
+            )}
+            {briefingMode === 'zero-energy' && (
+              <p className="font-semibold text-foreground">
+                {zeroEnergyBriefingCopy(briefingThreshold, briefingMultiplier)}
+              </p>
+            )}
+            {briefingMode === 'review' && (
+              <p className="font-semibold text-foreground">Review · 0 energy · 0 XP / 0 quiz gems</p>
+            )}
+          </div>
+        )}
         <div className="mb-6 flex items-center justify-between">
           <button
             type="button"

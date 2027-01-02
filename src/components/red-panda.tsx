@@ -73,6 +73,8 @@ export function RedPanda({
   speed = 1,
   active = true,
   onDone,
+  replayEveryMs,
+  replaySignal,
 }: {
   pose?: RedPandaPose;
   className?: string;
@@ -85,6 +87,10 @@ export function RedPanda({
   active?: boolean;
   /** Once atlas poses: called after the final frame's full duration (holds last frame). */
   onDone?: () => void;
+  /** Once atlas poses: replay from frame 0 after this delay while visible (5s on the landing CTA). */
+  replayEveryMs?: number;
+  /** Once atlas poses: increment to replay immediately on tap/click while visible. */
+  replaySignal?: number;
 }) {
   const art = POSE_ART[pose];
   const atlas = getPoseAtlas(art);
@@ -113,6 +119,8 @@ export function RedPanda({
       active={active}
       speed={speed}
       onDone={onDone}
+      replayEveryMs={replayEveryMs}
+      replaySignal={replaySignal}
     />
   );
 }

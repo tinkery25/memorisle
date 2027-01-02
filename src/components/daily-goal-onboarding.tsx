@@ -35,12 +35,12 @@ const STEP_COUNT: Partial<Record<Step, number>> = {
 };
 
 const STEP_POSE: Record<Step, RedPandaPose> = {
-  intro: 'explorer',
+  intro: 'welcome',
   name: 'welcome',
   goal: 'study',
-  // The 156px desktop slot is covered by the batch-2 welcome atlas (2×156px
-  // canvas before any budget scaling); the reminder step reuses it.
-  reminder: 'welcome',
+  // The 156px desktop slot runs the streak loop (atlas authored for ~133px;
+  // checked visually at 156px and the feet still clear the controls).
+  reminder: 'streak',
   ready: 'celebration',
 };
 
@@ -71,6 +71,7 @@ export function DailyGoalOnboarding({
   const [reminder, setReminder] = useState(initialReminder || '19:00');
   const [name, setName] = useState(initialName ?? '');
   const [error, setError] = useState('');
+  const [replaySignal, setReplaySignal] = useState(0);
   const forge = useForgePhase(900);
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const initials = initialsFor(cleanDisplayName(name) || emailFallback);
@@ -250,9 +251,17 @@ export function DailyGoalOnboarding({
           {/* ONE persistent Pippin actor for the whole onboarding flow. Every
               step's pose stays mounted; only opacity/scale cross-fade and
               hidden pose layers pause. Nothing remounts between steps. */}
-          <div className="relative mt-3 h-[132px] w-full sm:h-[156px]" aria-hidden>
+          <div className="relative mt-3 h-[132px] w-full sm:h-[156px]">
             {STEP_ORDER.map((layerStep) => {
               const layerActive = layerStep === step;
+              const sprite = (
+                <RedPanda
+                  pose={STEP_POSE[layerStep]}
+                  active={layerActive}
+                  replaySignal={layerStep === 'ready' ? replaySignal : undefined}
+                  className="h-[132px] w-auto drop-shadow-[0_10px_14px_rgba(34,47,42,.16)] sm:h-[156px]"
+                />
+              );
               return (
                 <motion.div
                   key={layerStep}
@@ -262,11 +271,21 @@ export function DailyGoalOnboarding({
                   animate={{ opacity: layerActive ? 1 : 0, scale: layerActive ? 1 : 0.94 }}
                   transition={reducedMotion ? { duration: 0 } : SPRINGS.gentle}
                 >
-                  <RedPanda
-                    pose={STEP_POSE[layerStep]}
-                    active={layerActive}
-                    className="h-[132px] w-auto drop-shadow-[0_10px_14px_rgba(34,47,42,.16)] sm:h-[156px]"
-                  />
+                  {layerStep === 'ready' ? (
+                    <button
+                      type="button"
+                      onClick={() => setReplaySignal((value) => value + 1)}
+                      disabled={!layerActive}
+                      aria-hidden={!layerActive}
+                      aria-label="Replay Pippin's celebration"
+                      data-testid="button-replay-onboarding-pippin"
+                      className="pointer-events-auto flex h-full w-full cursor-pointer items-center justify-center rounded-2xl bg-transparent p-0 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/25 disabled:pointer-events-none"
+                    >
+                      {sprite}
+                    </button>
+                  ) : (
+                    sprite
+                  )}
                 </motion.div>
               );
             })}

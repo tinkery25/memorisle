@@ -176,6 +176,32 @@ async function setupQuizApp(
       user: { id: USER_ID, aud: 'authenticated', role: 'authenticated', email: 'learner@example.com', user_metadata: {} },
     }),
   );
+  await page.route('**/rest/v1/rpc/get_quiz_access**', (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS_HEADERS });
+    const body = route.request().postDataJSON() as { p_zone_id?: string };
+    return fulfillJson(route, 200, {
+      zoneId: body.p_zone_id ?? ZONE_ID,
+      isFirstAttempt: true,
+      energy: profile.energy,
+      energyMax: 5,
+      gems: profile.gems,
+      freeScoreThresholdPct: 70,
+      firstAttemptEnergyCost: 1,
+      zeroEnergyXpMultiplier: 0.5,
+      zeroEnergyQuizGems: 0,
+      mode: 'first_attempt',
+      showOutOfEnergy: profile.energy < 1,
+      showCostBriefing: profile.energy >= 1,
+      nextRefillAt: null,
+      refill: {
+        cost: 40,
+        usedToday: false,
+        canAfford: profile.gems >= 40,
+        missingGems: Math.max(0, 40 - profile.gems),
+        available: profile.energy > 0 && profile.energy < 5 && profile.gems >= 40,
+      },
+    });
+  });
   await page.route('**/rest/v1/rpc/check_quiz_answer**', async (route) => {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS_HEADERS });
     if (options.checkDelayMs && checkRequests === 0) {
@@ -529,8 +555,9 @@ async function runWelcomeBackAmbientFlow(
       const root = document.querySelector('[data-testid="session-welcome"]')!;
       const pippin = root.querySelector('[data-pose-atlas="streak"]')!.getBoundingClientRect();
       const badge = root.querySelectorAll('.mt-3.grid.grid-cols-3 > div > span')[2]!.getBoundingClientRect();
-      return { pippinBottom: pippin.bottom, badgeTop: badge.top };
+      return { pippinBottom: pippin.bottom, pippinWidth: pippin.width, badgeTop: badge.top };
     });
+    expect(Math.round(layout.pippinWidth)).toBe(120);
     expect(layout.pippinBottom).toBeLessThan(layout.badgeTop);
   }
   const samples = await samplePoseCanvas(page, selector, 10_000);
@@ -557,11 +584,23 @@ async function runOnboardingAmbientFlow(page: Page) {
   const studySamples = await samplePoseCanvas(page, studySelector, 10_000);
   expectLoopingSamples(studySamples, { expectBlend: true });
 
-  // The reminder step uses the welcome atlas.
+  // The reminder step uses the streak atlas; the intro and name steps use welcome.
+  await expect(page.locator('[data-pose-step="intro"] [data-pose-atlas="welcome"] canvas.pose-atlas-canvas')).toHaveCount(1);
   await page.getByTestId('onboarding-goal-10').click();
   await page.getByTestId('button-onboarding-continue').click();
   await expect(page.getByTestId('input-onboarding-reminder')).toBeVisible();
-  await expect(page.locator('[data-pose-step="reminder"] [data-pose-atlas="welcome"] canvas.pose-atlas-canvas')).toHaveCount(1);
+  const reminderSelector = '[data-pose-step="reminder"] [data-pose-atlas="streak"] canvas.pose-atlas-canvas';
+  await waitForAmbientCanvas(page, reminderSelector);
+  await expect(page.locator('[data-pose-step="reminder"] [data-pose-atlas="welcome"]')).toHaveCount(0);
+
+  // Ready holds the celebration atlas; tapping Pippin replays it from frame 0.
+  await page.getByTestId('button-onboarding-continue').click();
+  const readySelector = '[data-pose-step="ready"] [data-pose-atlas="celebration"] canvas.pose-atlas-canvas';
+  const readyCanvas = await waitForAmbientCanvas(page, readySelector);
+  await expect.poll(async () => Number(await readyCanvas.getAttribute('data-pose-frame')), { timeout: 3000 }).toBeGreaterThan(5);
+  await page.getByTestId('button-replay-onboarding-pippin').click();
+  await expect.poll(async () => Number(await readyCanvas.getAttribute('data-pose-frame')), { timeout: 1500 }).toBeLessThan(3);
+  await expect(page.locator('[data-pose-step="ready"] [data-pose-atlas="celebration"]')).toHaveAttribute('data-pose-done', 'false');
 }
 
 async function runNotFoundAmbientFlow(page: Page) {

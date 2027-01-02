@@ -138,6 +138,39 @@ export type Dashboard = {
   studyGoalProgress: number;
 };
 
+export type EnergyOutcome = "charged" | "free_pass" | "zero_energy_practice" | "review";
+
+export type QuizAccessRefill = {
+  cost: number;
+  usedToday: boolean;
+  canAfford: boolean;
+  missingGems: number;
+  available: boolean;
+};
+
+export type QuizAccess = {
+  zoneId: string;
+  isFirstAttempt: boolean;
+  energy: number;
+  energyMax: number;
+  gems: number;
+  freeScoreThresholdPct: number;
+  firstAttemptEnergyCost: number;
+  zeroEnergyXpMultiplier: number;
+  zeroEnergyQuizGems: number;
+  mode: "first_attempt" | "review";
+  showOutOfEnergy: boolean;
+  showCostBriefing: boolean;
+  nextRefillAt: string | null;
+  refill: QuizAccessRefill;
+};
+
+export type PracticeStartResult = {
+  recorded: boolean;
+  reason?: string;
+  eventId?: number;
+};
+
 export type QuizAttemptInput = {
   quizId: string;
   zoneId: string;
@@ -156,6 +189,8 @@ export type QuizAttemptResult = {
   xpEarned: number;
   gemsEarned: number;
   energyUsed: number;
+  /** Present on servers running migration 018; older mocks may omit it. */
+  energyOutcome?: EnergyOutcome;
   isReview: boolean;
   leveledUp: boolean;
   streakExtended: boolean;

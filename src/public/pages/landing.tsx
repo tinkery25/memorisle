@@ -724,6 +724,7 @@ function Faq() {
 /* -------------------------------------------------------------------------- */
 
 function FinalCall() {
+  const [replaySignal, setReplaySignal] = useState(0);
   return (
     <section className="px-5 py-16 sm:px-8 sm:py-20">
       <div className="reveal relative mx-auto w-full max-w-[1180px] overflow-hidden rounded-[32px] border-2 border-primary bg-primary px-6 py-12 text-primary-foreground shadow-[0_8px_0_rgba(34,47,42,.2)] sm:px-12 sm:py-16">
@@ -761,9 +762,20 @@ function FinalCall() {
             <div className="absolute bottom-3 right-0 hidden w-[170px] sm:block">
               <IslandScene theme="crystal" showStars={false} className="h-[135px] w-full rounded-[16px]" />
             </div>
-            <div className="relative z-10 pb-6">
-              <RedPanda pose="celebration" className="h-[190px] w-auto drop-shadow-[0_18px_25px_rgba(0,0,0,.22)]" />
-            </div>
+            <button
+              type="button"
+              onClick={() => setReplaySignal((value) => value + 1)}
+              aria-label="Replay Pippin's celebration"
+              data-testid="button-replay-landing-pippin"
+              className="relative z-10 cursor-pointer rounded-[24px] bg-transparent p-0 pb-6 text-inherit focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary-foreground/40"
+            >
+              <RedPanda
+                pose="celebration"
+                replayEveryMs={5000}
+                replaySignal={replaySignal}
+                className="h-[190px] w-auto drop-shadow-[0_18px_25px_rgba(0,0,0,.22)]"
+              />
+            </button>
             <div className="absolute right-2 top-2 hidden rotate-2 rounded-[10px] border border-primary-foreground/20 bg-primary-foreground/10 px-3 py-2 sm:block">
               <p className="font-mono text-[8px] uppercase tracking-[0.12em] text-primary-foreground/60">Next stop</p>
               <p className="mt-0.5 text-[12px] font-semibold">Your first island</p>

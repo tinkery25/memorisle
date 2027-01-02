@@ -254,8 +254,9 @@ begin
   if (v_result->>'gemsEarned')::integer <> 1 then
     raise exception 'FAIL: 8/10 first attempt should earn 1 gem, got %', v_result->>'gemsEarned';
   end if;
-  if (v_result->>'energyUsed')::integer <> 1 then
-    raise exception 'FAIL: first attempt should cost 1 energy, got %', v_result->>'energyUsed';
+  if (v_result->>'energyUsed')::integer <> 0
+     or v_result->>'energyOutcome' <> 'free_pass' then
+    raise exception 'FAIL: 8/10 first attempt should be a free pass, got %', v_result;
   end if;
   if (v_result->>'isReview')::boolean is not false then
     raise exception 'FAIL: first attempt should not be a review';
@@ -275,14 +276,14 @@ begin
 
   select * into v_profile from public.user_profiles
   where user_id = 'aaaaaaaa-0000-4000-8000-000000000001';
-  if v_profile.xp <> 80 or v_profile.gems <> 1 or v_profile.energy <> 4 then
+  if v_profile.xp <> 80 or v_profile.gems <> 1 or v_profile.energy <> 5 then
     raise exception 'FAIL: profile totals wrong: xp=% gems=% energy=%', v_profile.xp, v_profile.gems, v_profile.energy;
   end if;
 
   select * into v_attempt from public.quiz_attempts
   where id = (v_result->>'attemptId')::uuid;
   if v_attempt.score <> 8 or v_attempt.xp_earned <> 80 or v_attempt.gems_earned <> 1
-     or v_attempt.energy_used <> 1 then
+     or v_attempt.energy_used <> 0 then
     raise exception 'FAIL: attempt row mismatch: %', row_to_json(v_attempt);
   end if;
 
@@ -336,7 +337,7 @@ begin
   end if;
   select * into v_profile from public.user_profiles
   where user_id = 'aaaaaaaa-0000-4000-8000-000000000001';
-  if v_profile.xp <> 80 or v_profile.gems <> 1 or v_profile.energy <> 4 then
+  if v_profile.xp <> 80 or v_profile.gems <> 1 or v_profile.energy <> 5 then
     raise exception 'FAIL: practice changed profile totals: xp=% gems=% energy=%', v_profile.xp, v_profile.gems, v_profile.energy;
   end if;
 
@@ -358,8 +359,8 @@ begin
 end $$;
 \echo 'PASS review and practice keep their existing zero-cost, zero-reward behaviour'
 
--- Perfect first attempt on user C still earns the unchanged 125 XP + 5 gems
--- and costs 1 energy.
+-- Perfect first attempt on user C still earns the unchanged 125 XP + 5 gems,
+-- costs 0 energy and reports a free pass.
 do $$
 declare
   v_result jsonb;
@@ -374,11 +375,12 @@ begin
   if (v_result->>'score')::integer <> 10
      or (v_result->>'xpEarned')::integer <> 125
      or (v_result->>'gemsEarned')::integer <> 5
-     or (v_result->>'energyUsed')::integer <> 1 then
+     or (v_result->>'energyUsed')::integer <> 0
+     or v_result->>'energyOutcome' <> 'free_pass' then
     raise exception 'FAIL: perfect first attempt rewards changed: %', v_result;
   end if;
 end $$;
-\echo 'PASS perfect first attempt keeps 125 XP, 5 gems and 1 energy'
+\echo 'PASS perfect first attempt keeps 125 XP, 5 gems and 0 energy (free pass)'
 
 -- ---------------------------------------------------------------------------
 -- 4. Someone else's attempt: RPC ownership checks + RLS on the table

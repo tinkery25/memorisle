@@ -9,6 +9,7 @@ import {
   getDueReviews,
   getIsland,
   getProfile,
+  getQuizAccess,
   getZone,
   purchaseStreakFreeze,
   refillEnergy,
@@ -22,6 +23,7 @@ export const getGetDashboardQueryKey = () => ["dashboard"] as const;
 export const getGetDueReviewsQueryKey = () => ["reviews"] as const;
 export const getGetIslandQueryKey = (islandId: string) => ["island", islandId] as const;
 export const getGetProfileQueryKey = () => ["profile"] as const;
+export const getGetQuizAccessQueryKey = (zoneId: string) => ["quiz-access", zoneId] as const;
 export const getGetZoneQueryKey = (zoneId: string) => ["zone", zoneId] as const;
 
 export function useGetDashboard() {
@@ -81,6 +83,19 @@ export function useGetZone(zoneId: string) {
   });
 }
 
+/**
+ * Pre-quiz energy preview. Polls while the out-of-energy screen is showing so
+ * a passive refill that lands while the learner is reading clears the screen.
+ */
+export function useGetQuizAccess(zoneId: string) {
+  return useQuery({
+    queryKey: getGetQuizAccessQueryKey(zoneId),
+    queryFn: () => getQuizAccess(zoneId),
+    enabled: Boolean(zoneId),
+    refetchInterval: (query) => (query.state.data?.showOutOfEnergy ? 15_000 : false),
+  });
+}
+
 export function useGenerateZoneQuiz() {
   return useMutation({
     mutationFn: ({ zoneId }: { zoneId: string }) => generateZoneQuiz(zoneId),
@@ -104,6 +119,7 @@ export function useCreateQuizAttempt() {
       void queryClient.invalidateQueries({ queryKey: ["island"] });
       void queryClient.invalidateQueries({ queryKey: ["zone"] });
       void queryClient.invalidateQueries({ queryKey: ["reviews"] });
+      void queryClient.invalidateQueries({ queryKey: ["quiz-access"] });
     },
   });
 }
@@ -129,6 +145,7 @@ export function useRefillEnergy() {
       );
       void queryClient.invalidateQueries({ queryKey: ["profile"] });
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      void queryClient.invalidateQueries({ queryKey: ["quiz-access"] });
     },
   });
 }
@@ -151,6 +168,7 @@ export function useRefillEnergyWithGems() {
       );
       void queryClient.invalidateQueries({ queryKey: ["profile"] });
       void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      void queryClient.invalidateQueries({ queryKey: ["quiz-access"] });
     },
   });
 }

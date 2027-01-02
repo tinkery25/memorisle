@@ -211,24 +211,39 @@ async function decodeAtlasImage(image: HTMLImageElement): Promise<PoseAtlasTextu
   return { source: sheet, width: sheet.width, height: sheet.height };
 }
 
-export function loadPoseAtlas(atlas: PoseAtlas): Promise<PoseAtlasTexture> {
-  let pending = atlasCache.get(atlas.pose);
-  if (!pending) {
-    pending = new Promise<PoseAtlasTexture>((resolve, reject) => {
-      const image = new Image();
-      image.decoding = 'async';
-      image.onload = () => {
-        void decodeAtlasImage(image).then(resolve, reject);
-      };
-      image.onerror = () => {
-        atlasCache.delete(atlas.pose);
-        reject(new Error(`pose atlas failed: ${atlas.pose}`));
-      };
-      image.src = atlas.file;
-    });
-    atlasCache.set(atlas.pose, pending);
-  }
+function requestPoseAtlas(atlas: PoseAtlas): Promise<PoseAtlasTexture> {
+  let pending: Promise<PoseAtlasTexture>;
+  pending = new Promise<PoseAtlasTexture>((resolve, reject) => {
+    const image = new Image();
+    image.decoding = 'async';
+    image.onload = () => {
+      void decodeAtlasImage(image).then(resolve, reject);
+    };
+    image.onerror = () => {
+      // Only clear the cache entry this request owns; a concurrent reload may
+      // already have replaced it with a newer request.
+      if (atlasCache.get(atlas.pose) === pending) atlasCache.delete(atlas.pose);
+      reject(new Error(`pose atlas failed: ${atlas.pose}`));
+    };
+    image.src = atlas.file;
+  });
+  atlasCache.set(atlas.pose, pending);
   return pending;
+}
+
+export function loadPoseAtlas(atlas: PoseAtlas): Promise<PoseAtlasTexture> {
+  return atlasCache.get(atlas.pose) ?? requestPoseAtlas(atlas);
+}
+
+/**
+ * Fetch and decode a fresh texture for a pose that failed to paint. The previous
+ * texture is deliberately NOT closed: other PoseSprite instances may still be
+ * displaying it, and ImageBitmap.close()/detachment would blank every one of
+ * them. Sprites that need the new texture swap to it on their own next commit;
+ * existing sprites keep their old reference until then.
+ */
+export function reloadPoseAtlas(atlas: PoseAtlas): Promise<PoseAtlasTexture> {
+  return requestPoseAtlas(atlas);
 }
 
 export async function preloadPoseAtlases(poses: string[]): Promise<boolean> {
